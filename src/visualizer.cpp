@@ -5,31 +5,34 @@
 void Renderer::init(size_t max_cap) {
     max_particles_ = max_cap;
 
-    particle_shader_ = LoadShader(
-        "bin/shaders/particle.vs",
-        "bin/shaders/particle.fs"
-    );
+    particle_shader_ = LoadShader("bin/shaders/particle.vs", "bin/shaders/particle.fs");
 
-    packed_data_.resize(max_particles_ * 4);
+    // X, Y, Z, TYPE, R, G, B, A — 8 float на частицу
+    packed_data_.resize(max_particles_ * 8);
 
-    mvp_location_ = GetShaderLocation(particle_shader_, "mvp");
+    mvp_location_       = GetShaderLocation(particle_shader_, "mvp");
     show_dark_location_ = GetShaderLocation(particle_shader_, "showDarkMatter");
 
     vao_ = rlLoadVertexArray();
     rlEnableVertexArray(vao_);
 
-    // Создаём VBO и выделяем память
-    vbo_ = rlLoadVertexBuffer(nullptr, max_particles_ * 4 * sizeof(float), true);
+    vbo_ = rlLoadVertexBuffer(nullptr, max_particles_ * 8 * sizeof(float), true);
 
-    // Атрибут 0: pos (3 float)
+    const int stride = 8 * sizeof(float);
+
+    // Атрибут 0: pos (3 float, offset 0)
     rlEnableVertexBuffer(vbo_);
-    rlSetVertexAttribute(0, 3, RL_FLOAT, false, 4 * sizeof(float), 0);
+    rlSetVertexAttribute(0, 3, RL_FLOAT, false, stride, 0);
     rlEnableVertexAttribute(0);
-    
-    // Атрибут 1: radius (1 float, смещение 3 * sizeof(float))
-    rlSetVertexAttribute(1, 1, RL_FLOAT, false, 4 * sizeof(float), 3 * sizeof(float));
+
+    // Атрибут 1: type (1 float, offset 3*sizeof(float))
+    rlSetVertexAttribute(1, 1, RL_FLOAT, false, stride, 3 * sizeof(float));
     rlEnableVertexAttribute(1);
-    
+
+    // Атрибут 2: color (4 float, offset 4*sizeof(float))
+    rlSetVertexAttribute(2, 4, RL_FLOAT, false, stride, 4 * sizeof(float));
+    rlEnableVertexAttribute(2);
+
     rlDisableVertexBuffer();
     rlDisableVertexArray();
 }
@@ -55,12 +58,12 @@ Renderer::~Renderer() {
     shutdown();
 }
 
-Visualizer::Visualizer(size_t max_particles) : renderer() {
+Visualizer::Visualizer(VisualizerConfig& viz_config, size_t max_particles) : viz_config_(viz_config), renderer() {
     SetTraceLogLevel(LOG_ERROR);
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-    InitWindow(800, 800, "My Universe");
-    SetTargetFPS(200);
+    InitWindow(viz_config_.window_width, viz_config_.window_height, "My Universe");
+    SetTargetFPS(viz_config_.target_fps);
 
     renderer.init(max_particles);
 }
@@ -73,7 +76,7 @@ Visualizer::~Visualizer() {
 
 void Visualizer::draw(
     const std::vector<float>& posX, const std::vector<float>& posY, const std::vector<float>& posZ,
-    const std::vector<uint8_t>& is_dark
+    const std::vector<uint8_t>& is_dark, const std::vector<float>& range_of_values, int N
 )
 {
     float dt = GetFrameTime();
@@ -84,21 +87,21 @@ void Visualizer::draw(
     if (IsKeyPressed(KEY_T)) show_dark_matter = !show_dark_matter;
 
     // Апдейт активной камеры
-    if (use_orbit) {
-        orbit_camera.update(dt);
-    } else {
-        free_camera.update(dt);
-    }
+    if (use_orbit)  orbit_camera.update(dt);
+    else            free_camera.update(dt);
 
     // Начинаем отрисовку
     BeginDrawing();
     ClearBackground(BLACK); // цвет фона
 
+    // Конвертируем диапазон значений(температура, к примеру) в цвета
+    std::vector<float> colors = map_colors(viz_config_.range_min, viz_config_.range_max, range_of_values, N);
+
     // Рисуем вид активной камеры
     if (use_orbit) {
-        renderer.draw(posX, posY, posZ, is_dark, show_dark_matter, orbit_camera);
+        renderer.draw(posX, posY, posZ, is_dark, show_dark_matter, colors, N, orbit_camera);
     } else {
-        renderer.draw(posX, posY, posZ, is_dark, show_dark_matter, free_camera);
+        renderer.draw(posX, posY, posZ, is_dark, show_dark_matter, colors, N, free_camera);
     }
 
     // UI
@@ -106,6 +109,28 @@ void Visualizer::draw(
 
     // Заканчиваем отрисовку
     EndDrawing();
+}
+
+std::vector<float> Visualizer::map_colors(float& range_min, float& range_max, const std::vector<float>& values, int count) {
+    std::vector<float> colors(values.size() * 4);
+
+    const float range = range_max - range_min;
+
+    for (size_t i = 0; i < count; ++i) {
+        float normalized = (range > 0.0f)
+            ? (values[i] - range_min) / range
+            : 0.5f;
+
+        normalized = std::clamp(normalized, 0.0f, 1.0f);
+
+        // Градиент: синий -> фиолетовый -> красный
+        colors[i * 4 + 0] = 1.0f;
+        colors[i * 4 + 1] = 1.0f;
+        colors[i * 4 + 2] = 1.0f;
+        colors[i * 4 + 3] = 1.0f;
+    }
+
+    return colors;
 }
 
 void OrbitCamera::update(float dt) {

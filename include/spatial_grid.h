@@ -17,7 +17,8 @@ public:
         const std::vector<float>& posX,
         const std::vector<float>& posY,
         const std::vector<float>& posZ,
-        const std::vector<uint8_t>& is_dark
+        const std::vector<uint8_t>& is_dark,
+        const int N
     );
 
     cl_mem getUniqueKeys()     const { return d_unique_keys_; }

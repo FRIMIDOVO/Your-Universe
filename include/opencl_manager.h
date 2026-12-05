@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <stdexcept>
 
+
 class OpenCLManager {
 public:
     OpenCLManager();
@@ -17,11 +18,15 @@ public:
 
     cl_context       getContext() const { return context_; }
     cl_command_queue getQueue()   const { return queue_; }
+    void finish_queue()                 { clFinish(queue_); }
 
+    // Управление буферами
     cl_mem createBuffer(size_t size, cl_mem_flags flags, void* host_ptr = nullptr);
     void   writeBuffer(cl_mem buffer, const void* ptr, size_t size);
-    void writeBufferAsync(cl_mem buffer, const void* ptr, size_t size);
+    void   writeBufferAsync(cl_mem buffer, const void* ptr, size_t size);
     void   readBuffer (cl_mem buffer, void* ptr, size_t size);
+    void   readBufferAsync(cl_mem buffer, void* ptr, size_t size);
+
 
     cl_kernel getKernel(const std::string& pipeline, const std::string& kernel) const;
 

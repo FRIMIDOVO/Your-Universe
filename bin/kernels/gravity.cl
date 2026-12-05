@@ -1,74 +1,73 @@
-#define TILE_SIZE 128
+#define TILE_SIZE 128   // такой же как при вызове ядра!
 
+#include "units.h"
+
+// ===========================================================================
+//  Ядро рассчёта гравитации.
+//  Оптимизированно за счёт использования быстрых инструкций видеокарты,
+//  в т.ч. векторные.
+// ===========================================================================
 __kernel void calculate_forces_nbody(
-    __global const float* pos_x,       // Координаты частиц по осям X, Y и Z
-    __global const float* pos_y,
-    __global const float* pos_z,
-    __global const float* mass,        // Массы частиц
+    // Ускорения
+    __global float* accX,           
+    __global float* accY,
+    __global float* accZ,
 
-    __global float* acc_x,             // Результирующие ускорения частиц
-    __global float* acc_y,
-    __global float* acc_z,
+    // Координаты
+    __global const float* posX,     
+    __global const float* posY,
+    __global const float* posZ,
 
-    int N,                             // Общее количество частиц
-    float G,                           // Гравитационная постоянная
-    float softening_sq                 // Квадрат параметра сглаживания (должен быть > 0)
-)
-{
-    // Векторный тайл в локальной памяти:
-    // .xyz — координаты частицы-источника, .w — её масса.
+    // Массы
+    __global const float* mass,
+
+    // Доп инфа и параметры
+    const int   N
+) {
+    // Локальный буфер для кэширования позиций и масс соседей
+    // .xyz — координаты, .w — масса
     __local float4 tile[TILE_SIZE];
 
-    int i = get_global_id(0);
-    int tid = get_local_id(0);
-    bool active = i < N;
+    const int i   = get_global_id(0);
+    const int tid = get_local_id(0);
+    const bool active = (i < N);
 
-    // Координаты текущей частицы в регистрах (в виде float3 для векторных операций)
-    float3 pos_i = active ? (float3)(pos_x[i], pos_y[i], pos_z[i]) : (float3)(0.0f);
+    // Позиция текущей частицы в регистрах (выгружаем из глобальной памяти 1 раз)
+    const float3 pos_i = active ? (float3)(posX[i], posY[i], posZ[i]) : (float3)(0.0f);
 
-    // Векторный накопитель ускорения в регистрах
     float3 acc = (float3)(0.0f);
 
-    for (int t = 0; t < N; t += TILE_SIZE)
-    {
-        int idx = t + tid;
+    // Проход по всем частицам блоками (тайлами)
+    for (int t = 0; t < N; t += TILE_SIZE) {
+        const int idx = t + tid;
 
-        // Упаковываем скалярные данные из глобальной памяти в один вектор float4.
-        // Для несуществующих частиц записываем 0.0f — нулевая масса (.w = 0)
-        // автоматически обнулит их гравитационный вклад без проверок if в цикле.
-        if (idx < N)
-        {
-            tile[tid] = (float4)(pos_x[idx], pos_y[idx], pos_z[idx], mass[idx]);
-        }
-        else
-        {
+        // Загружаем тайл в локальную память.
+        // Если idx >= N, пишем нулевую массу — вклад такой частицы будет 0.
+        if (idx < N) {
+            tile[tid] = (float4)(posX[idx], posY[idx], posZ[idx], mass[idx]);
+        } else {
             tile[tid] = (float4)(0.0f);
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);
 
-        if (active)
-        {
+        if (active) {
+            // Разворачиваем цикл: GPU легче планировать инструкции
             #pragma unroll 8
-            for (int j = 0; j < TILE_SIZE; j++)
-            {
-                float4 p_j = tile[j];
+            for (int j = 0; j < TILE_SIZE; ++j) {
+                const float4 p_j = tile[j];
 
-                // Векторная разность координат (обрабатывается за одну инструкцию)
-                float3 r = p_j.xyz - pos_i;
+                // Вектор разности координат
+                const float3 r = p_j.xyz - pos_i;
+                const float dist_sq = dot(r, r) + SIM_EPSILON * SIM_EPSILON;
 
-                // Скалярное произведение r на себя = dx*dx + dy*dy + dz*dz
-                float dist_sq = dot(r, r) + softening_sq;
+                // Быстрый обратный корень (аппаратная инструкция GPU)
+                const float inv_dist = native_rsqrt(dist_sq);
+                const float inv_dist_cube = inv_dist * inv_dist * inv_dist;
 
-                float inv_dist = native_rsqrt(dist_sq);
-                float inv_dist_cube = inv_dist * inv_dist * inv_dist;
+                const float s = p_j.w * inv_dist_cube;
 
-                // p_j.w — это масса частицы j.
-                // Если j == i, то r == (0,0,0), и вклад самодействия строго равен 0.
-                // Если t + j >= N, то p_j.w == 0, и вклад фиктивной частицы тоже 0.
-                float s = p_j.w * inv_dist_cube;
-
-                // Векторное умножение и сложение (FMA — Fused Multiply-Add)
+                // Векторное накопление ускорения
                 acc += r * s;
             }
         }
@@ -76,12 +75,10 @@ __kernel void calculate_forces_nbody(
         barrier(CLK_LOCAL_MEM_FENCE);
     }
 
-    // Умножаем на G один раз в конце вместо выполнения этого внутри двойного цикла!
-    if (active)
-    {
-        acc *= G;
-        acc_x[i] = acc.x;
-        acc_y[i] = acc.y;
-        acc_z[i] = acc.z;
+    if (active) {
+        acc *= SIM_G;   // домножаем вектор на G
+        accX[i] += acc.x;
+        accY[i] += acc.y;
+        accZ[i] += acc.z;
     }
 }

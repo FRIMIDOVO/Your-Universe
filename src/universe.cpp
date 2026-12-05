@@ -1,8 +1,12 @@
 #include "universe.h"
 #include "analyzer.h"
+#include "units.h"
+#include "data_storage.h" // Убедитесь, что заголовок с CpuFrame подключен
+
 #include <iostream>     // для std::cout
 #include <chrono>       // для std::chrono
 #include <nlohmann/json.hpp>
+#include <filesystem>   // для std::filesystem
 
 #include <random>
 #include <cmath>
@@ -38,17 +42,9 @@ namespace {
     }
 }
 
-
-Universe::Universe() :
-    physics(),
-    viz(),
-    engine(physics)
-{
-}
-
 void Universe::switch_render(bool flag) {
     if (flag && visualizer == nullptr) {
-        visualizer = std::make_unique<Visualizer>(1'000'000);
+        visualizer = std::make_unique<Visualizer>(viz, physics.max_particles);
     } else if (!flag && visualizer != nullptr) {
         visualizer = nullptr;
     }
@@ -56,27 +52,43 @@ void Universe::switch_render(bool flag) {
     viz.render = flag;
 }
 
-std::pair<size_t, size_t> Universe::get_particle_count() const {
-    std::pair<size_t, size_t> p_count = {0, 0};
-
-    for (uint8_t dm : engine.get_dark()) {
-        if (dm) ++p_count.second;
-        else    ++p_count.first;
-    }
-
-    return p_count;
-}
-
 void Universe::render() {
     // Рендерим, если есть отрисовщик
-    if (viz.render && visualizer != nullptr) visualizer->draw(
-        engine.get_posX(), engine.get_posY(), engine.get_posZ(),
-        engine.get_dark()
+    if (viz.render && visualizer != nullptr) {
+        const CpuBuffers& frame = engine.get_cpu_buffers();
+        const int N = static_cast<int>(engine.get_particles_count());
+
+        std::cerr << N << '|' <<  frame.accX.size() << "\n";
+        
+        visualizer->draw(
+            frame.posX, frame.posY, frame.posZ,
+            frame.is_dark, frame.energy,
+            N
+        );
+    }
+}
+
+void Universe::add_particle(
+    float m,
+    float t,
+    float px, float py, float pz,
+    float vx, float vy, float vz,
+    bool dm
+) {
+    // Переводим температуру в энергию
+    float u = (SIM_R * t) / (SIM_MU * (SIM_GAMMA - 1));
+    
+    engine.add_particle(
+        m,
+        u,
+        px, py, pz,
+        vx, vy, vz,
+        dm
     );
 }
 
 void Universe::spawn_cluster(
-    int   b_count,  float b_mass,  float b_spawn_r,  float b_omega,
+    int   b_count,  float b_mass, float t,  float b_spawn_r,  float b_omega,
     int   dm_count, float dm_mass, float dm_spawn_r, float dm_omega
 )
 {
@@ -88,12 +100,7 @@ void Universe::spawn_cluster(
         float vx, vy, vz;
         random_velocity(px, py, pz, b_omega, b_omega * 0.05f, vx, vy, vz);
 
-        engine.add_particle(
-            b_mass,
-            px, py, pz,
-            vx, vy, vz,
-            false
-        );
+        add_particle(b_mass, t, px, py, pz, vx, vy, vz, false);
     }
 
     // Тёмная материя
@@ -104,31 +111,29 @@ void Universe::spawn_cluster(
         float vx, vy, vz;
         random_velocity(px, py, pz, dm_omega, dm_omega * 0.05f, vx, vy, vz);
 
-        engine.add_particle(
-            dm_mass,
-            px, py, pz,
-            vx, vy, vz,
-            true
-        );
+        add_particle(dm_mass, 0.0f, px, py, pz, vx, vy, vz, true);
     }
 }
 
 void Universe::save_cluster(const std::filesystem::path& save) {
     if (save.empty()) return;
 
+    // Используем стабильный кадр рендеринга для сохранения, чтобы избежать сохранения "наполовину" обновлённых данных
+    const CpuBuffers& data = engine.get_cpu_buffers();
+
     // Сохранение данных частиц в CSV
     GalaxySaver::save(
         save.string(),
-        engine.get_posX(), engine.get_posY(), engine.get_posZ(),
-        engine.get_velX(), engine.get_velY(), engine.get_velZ(),
-        engine.get_mass(), engine.get_dark()
+        data.posX, data.posY, data.posZ,
+        data.velX, data.velY, data.velZ,
+        data.mass, data.energy, data.is_dark
     );
 
     // Анализ данных для получения параметров нормализации
     Analyzer::prepare_data(
-        engine.get_posX(), engine.get_posY(), engine.get_posZ(),
-        engine.get_velX(), engine.get_velY(), engine.get_velZ(),
-        engine.get_mass(), engine.get_dark()
+        data.posX, data.posY, data.posZ,
+        data.velX, data.velY, data.velZ,
+        data.mass, data.is_dark
     );
 
     GalaxySaver::save_meta(
@@ -150,20 +155,20 @@ void Universe::load_cluster(
     if (save.empty() || !std::filesystem::exists(save) || !std::filesystem::is_directory(save)) return;
 
     // 1. Загрузка
-    std::vector<float> posX, posY, posZ, velX, velY, velZ, mass;
+    std::vector<float> posX, posY, posZ, velX, velY, velZ, temperature, mass;
     std::vector<std::uint8_t> is_dark;
-    GalaxySaver::load((save / "galaxy.csv").string(), posX, posY, posZ, velX, velY, velZ, mass, is_dark);
+    GalaxySaver::load((save / "galaxy.csv").string(), posX, posY, posZ, velX, velY, velZ, mass, temperature, is_dark);
 
     // 2. Метаданные
     float meta_time = 0.0f;
-    float meta_pos[3] = {0,0,0};
-    float meta_vel[3] = {0,0,0};
-    float meta_rot[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
+    float meta_pos[3] = {0.0f, 0.0f, 0.0f};
+    float meta_vel[3] = {0.0f, 0.0f, 0.0f};
+    float meta_rot[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
     GalaxySaver::load_meta(save.string(), meta_time, meta_pos[0], meta_pos[1], meta_pos[2], meta_vel[0], meta_vel[1], meta_vel[2], meta_rot);
     engine.set_time(meta_time);
 
     // 3. Матрица пользовательского поворота
-    const float identity[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
+    const float identity[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
     const float (*R)[3] = rot ? rot : identity;
 
     // 4. Центр вращения позиций (0 если normal, иначе meta_pos)
@@ -171,7 +176,9 @@ void Universe::load_cluster(
     const float cy = normal ? 0.0f : meta_pos[1];
     const float cz = normal ? 0.0f : meta_pos[2];
 
-    // 5. Цикл
+    // 5. Цикл добавления частиц
+    // Примечание: При загрузке большого количества частиц вызов add_particle в цикле может быть медленным.
+    // В будущем это можно оптимизировать, добавив в PhysicsEngine метод batch_add_particles.
     for (size_t i = 0; i < posX.size(); ++i) {
         float x = posX[i], y = posY[i], z = posZ[i];
         float vx = velX[i], vy = velY[i], vz = velZ[i];
@@ -223,6 +230,7 @@ void Universe::load_cluster(
 
         engine.add_particle(
             mass[i],
+            temperature[i],
             x_final, y_final, z_final,
             vx_final, vy_final, vz_final,
             is_dark[i]
@@ -230,31 +238,37 @@ void Universe::load_cluster(
     }
 }
 
-void Universe::density_profile(float* bin_r, float* b_density, float* dm_density) const {
+void Universe::density_profile(float* bin_r, float* b_density, float* dm_density) {
+    // Используем стабильный кадр для анализа
+    const CpuBuffers& data = engine.get_cpu_buffers();
+
     Analyzer::prepare_data(
-        engine.get_posX(), engine.get_posY(), engine.get_posZ(),
-        engine.get_velX(), engine.get_velY(), engine.get_velZ(),
-        engine.get_mass(), engine.get_dark()
+        data.posX, data.posY, data.posZ,
+        data.velX, data.velY, data.velZ,
+        data.mass, data.is_dark
     );
 
     Analyzer::density_profile(
         bin_r, b_density, dm_density,
-        engine.get_posX(), engine.get_posY(), engine.get_posZ(),
-        engine.get_mass(), engine.get_dark()
+        data.posX, data.posY, data.posZ,
+        data.mass, data.is_dark
     );
 }
 
-void Universe::rotation_curve(float* r_b, float* b_tang_vel, float* r_dm, float* dm_tang_vel) const {
+void Universe::rotation_curve(float* r_b, float* b_tang_vel, float* r_dm, float* dm_tang_vel) {
+    // Используем стабильный кадр для анализа
+    const CpuBuffers& data = engine.get_cpu_buffers();
+
     Analyzer::prepare_data(
-        engine.get_posX(), engine.get_posY(), engine.get_posZ(),
-        engine.get_velX(), engine.get_velY(), engine.get_velZ(),
-        engine.get_mass(), engine.get_dark()
+        data.posX, data.posY, data.posZ,
+        data.velX, data.velY, data.velZ,
+        data.mass, data.is_dark
     );
 
     Analyzer::rotation_curve(
         r_b, b_tang_vel, r_dm, dm_tang_vel,
-        engine.get_posX(), engine.get_posY(), engine.get_posZ(),
-        engine.get_velX(), engine.get_velY(), engine.get_velZ(),
-        engine.get_dark()
+        data.posX, data.posY, data.posZ,
+        data.velX, data.velY, data.velZ,
+        data.is_dark
     );
 }

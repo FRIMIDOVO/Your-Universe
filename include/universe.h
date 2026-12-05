@@ -1,18 +1,20 @@
 #pragma once
 
-#include <vector>
-#include <utility>      // для std::pair
 #include <filesystem>
 #include <memory>       // для std::unique_ptr
 
 #include "physics.h" 
-#include "opencl_manager.h"
 #include "visualizer.h"
+#include "config.h"
 #include "galaxy_saver.h"
+
 
 class Universe {
 public:
-    Universe();
+    Universe() :
+        physics(),
+        viz(),
+        engine(physics) {}
     ~Universe() = default;
 
     // Переключение состояний рендера, расчёта
@@ -23,27 +25,26 @@ public:
     void set_dt(float dt) { physics.dt = dt; }
 
     // SPH
-    void set_stiffness(float stiff) { physics.K_stiffness = stiff; }
-    void set_h(float h) { physics.h = h; physics.update(); engine.update_cell_size(); }
-    void set_rest_density(float rest_dens) { physics.rest_density = rest_dens; }
-    void set_gamma(float g) { physics.gamma = g; }
-    void set_alpha(float a) { physics.alpha = a; }
-    void set_cs(float cs) { physics.cs = cs; }
+    void set_h(float h) { physics.h = h; engine.update_cell_size(); }
 
     bool window_should_close() const { return IsWindowReady() && WindowShouldClose(); }
 
     float get_time() const { return engine.get_time(); }
 
-    // Baryon, Dark
-    std::pair<size_t, size_t> get_particle_count() const;
-
     void clear_all() { engine.clear_all(); }
-    void delete_dm() { engine.delete_dm(); }
     void engine_step() { if (physics.calculate) engine.step(); }
     void render();
 
+    void add_particle(
+        float m,
+        float t,
+        float px, float py, float pz,
+        float vx, float vy, float vz,
+        bool dm
+    );
+
     void spawn_cluster(
-        int   b_count,  float b_mass,  float b_spawn_r,  float b_omega,
+        int   b_count,  float b_mass, float t,  float b_spawn_r,  float b_omega,
         int   dm_count, float dm_mass, float dm_spawn_r, float dm_omega
     );
 
@@ -58,8 +59,8 @@ public:
     );
 
     // Анализ данных для графиков
-    void density_profile(float* bin_r, float* b_density, float* dm_density) const;
-    void rotation_curve(float* r_b, float* b_tang_vel, float* r_dm, float* dm_tang_vel) const;
+    void density_profile(float* bin_r, float* b_density, float* dm_density);
+    void rotation_curve(float* r_b, float* b_tang_vel, float* r_dm, float* dm_tang_vel);
 
 private:
     // Конфиги

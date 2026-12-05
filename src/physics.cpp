@@ -1,97 +1,144 @@
 #include "physics.h"
+#include "data_storage.h"
+
 #include <algorithm>
+#include <stdexcept>
+
 #include <iostream>
 
+// ============================================================
+// Конструктор
+// ============================================================
+PhysicsEngine::PhysicsEngine(PhysicsConfig& physics)
+    : physics(physics),
+      opencl_manager(),
+      spatial_grid(opencl_manager),
+      nbody_solver(opencl_manager),
+      sph_solver(opencl_manager),
+      data_storage(opencl_manager)
+{
+    spatial_grid.set_cell_size(physics.h * 2);
+    data_storage.initialize(physics.max_particles);
+}
 
-PhysicsEngine::PhysicsEngine(PhysicsConfig& phys)
-    : physics(phys)
-    , opencl_manager()
-    , spatial_grid(opencl_manager)
-    , nbody_solver(opencl_manager)
-    , sph_solver(opencl_manager)
-    , particle_data()
-    , particle_buffers(opencl_manager)
-{}
+// ============================================================
+// Добавление частицы
+// ============================================================
+void PhysicsEngine::add_particle(
+    float m, float u,
+    float px, float py, float pz,
+    float vx, float vy, float vz,
+    bool dm
+) {
+    uint8_t is_dm = dm ? 1 : 0;
+    data_storage.add(
+        px, py, pz,
+        vx, vy, vz, 
+        m, u, is_dm
+    );
+}
 
+// ============================================================
+// Основной шаг симуляции
+// ============================================================
 void PhysicsEngine::step() {
-
-    const int N = (int)particle_data.posX.size();
+    // Получаем доступ к кадру вычислений
+    CpuBuffers& data = data_storage.get_cpu_buffers();
+    GpuBuffers& gpu = data_storage.get_gpu_buffers();
+    
+    const size_t N = data_storage.get_current_particles();
     if (N == 0) return;
 
-    const float dt      = physics.dt;
+    const float dt = physics.dt;
     const float half_dt = dt * 0.5f;
 
-    cl_command_queue queue = opencl_manager.getQueue();
+    // ========================================================
+    // Первый kick + drift (Leapfrog)
+    // ========================================================
+    for (size_t i = 0; i < N; ++i) {
+        data.velX[i] += data.accX[i] * half_dt;
+        data.velY[i] += data.accY[i] * half_dt;
+        data.velZ[i] += data.accZ[i] * half_dt;
 
-    // === Первый kick + drift (CPU) ===
-    for (int i = 0; i < N; ++i) {
-        particle_data.velX[i] += particle_data.accX[i] * half_dt;
-        particle_data.velY[i] += particle_data.accY[i] * half_dt;
-        particle_data.velZ[i] += particle_data.accZ[i] * half_dt;
+        data.posX[i] += data.velX[i] * dt;
+        data.posY[i] += data.velY[i] * dt;
+        data.posZ[i] += data.velZ[i] * dt;
 
-        particle_data.posX[i] += particle_data.velX[i] * dt;
-        particle_data.posY[i] += particle_data.velY[i] * dt;
-        particle_data.posZ[i] += particle_data.velZ[i] * dt;
+        data.energy[i] += data.energy_delta[i] * half_dt;
     }
-    std::fill(particle_data.accX.begin(), particle_data.accX.end(), 0.0f);
-    std::fill(particle_data.accY.begin(), particle_data.accY.end(), 0.0f);
-    std::fill(particle_data.accZ.begin(), particle_data.accZ.end(), 0.0f);
 
-    // === Загрузка CPU -> GPU ===
-    particle_buffers.upload(
-        particle_data.accX, particle_data.accY, particle_data.accZ,
-        particle_data.posX, particle_data.posY, particle_data.posZ,
-        particle_data.velX, particle_data.velY, particle_data.velZ,
-        particle_data.mass, particle_data.is_dark
-    );
+    // Сбрасываем ускорения и дельты энергий для нового расчёта сил
+    std::fill(data.accX.begin(), data.accX.end(), 0.0f);
+    std::fill(data.accY.begin(), data.accY.end(), 0.0f);
+    std::fill(data.accZ.begin(), data.accZ.end(), 0.0f);
+    std::fill(data.energy_delta.begin(), data.energy_delta.end(), 0.0f);
 
-    // === Гравитация ===
+    // ========================================================
+    // Загрузка CPU -> GPU
+    // ========================================================
+    data_storage.upload_to_gpu();
+
+    // ========================================================
+    // Гравитация (OpenCL)
+    // ========================================================
     nbody_solver.solve(
-        particle_buffers.posX(), particle_buffers.posY(), particle_buffers.posZ(),
-        particle_buffers.mass(),
-        particle_buffers.accX(), particle_buffers.accY(), particle_buffers.accZ(),
-        N, physics.G, physics.softening_sq
+        gpu.d_accX, gpu.d_accY, gpu.d_accZ,
+        gpu.d_posX, gpu.d_posY, gpu.d_posZ,
+        gpu.d_mass,
+        static_cast<int>(N)
     );
 
-    // === Spatial grid (CPU + GPU) ===
-    spatial_grid.build(
-        particle_data.posX, particle_data.posY, particle_data.posZ,
-        particle_data.is_dark
-    );
+    // ========================================================
+    // Построение пространственной сетки (CPU)
+    // ========================================================
+    spatial_grid.build(data.posX, data.posY, data.posZ, data.is_dark, N);
 
-    // === 5. SPH ===
+    // ========================================================
+    // SPH (OpenCL)
+    // ========================================================
     sph_solver.solve(
-        particle_buffers.posX(), particle_buffers.posY(), particle_buffers.posZ(),
-        particle_buffers.velX(), particle_buffers.velY(), particle_buffers.velZ(),
-        particle_buffers.mass(), particle_buffers.isDark(),
-        particle_buffers.accX(), particle_buffers.accY(), particle_buffers.accZ(),
-        spatial_grid.getUniqueKeys(), spatial_grid.getSortedIndices(),
-        spatial_grid.getCellStart(), spatial_grid.getCellCount(),
+        gpu.d_accX, gpu.d_accY, gpu.d_accZ,
+        gpu.d_posX, gpu.d_posY, gpu.d_posZ,
+        gpu.d_velX, gpu.d_velY, gpu.d_velZ,
+        gpu.d_mass, gpu.d_energy, gpu.d_energy_delta,
+        gpu.d_density, gpu.d_pressure, gpu.d_sound_speed,
+        spatial_grid.getUniqueKeys(),
+        spatial_grid.getSortedIndices(),
+        spatial_grid.getCellStart(),
+        spatial_grid.getCellCount(),
         spatial_grid.getNumUniqueCells(),
         spatial_grid.getOffset(),
         spatial_grid.getInvCellSize(),
-        N,
-        physics.h, physics.h2, physics.h8,
-        physics.rest_density,
-        physics.K_stiffness,
-        physics.gamma,
-        physics.alpha,
-        physics.cs
+        static_cast<int>(N),
+        physics.h
     );
 
-    // === Выгрузка GPU -> CPU ===
-    clFinish(queue);    // Обязательно ждём завершения всех ядер
-    particle_buffers.download_acc(
-        particle_data.accX, particle_data.accY, particle_data.accZ,
-        N
-    );
+    // ========================================================
+    // Ожидание очереди GPU и выгрузка результатов (acc, energy_delta)
+    // ========================================================
+    opencl_manager.finish_queue();
+    data_storage.download_from_gpu();
 
-    // === Второй kick (CPU) ===
-    for (int i = 0; i < N; ++i) {
-        particle_data.velX[i] += particle_data.accX[i] * half_dt;
-        particle_data.velY[i] += particle_data.accY[i] * half_dt;
-        particle_data.velZ[i] += particle_data.accZ[i] * half_dt;
+    // ========================================================
+    // Второй kick (Leapfrog)
+    // ========================================================
+    for (size_t i = 0; i < N; ++i) {
+        data.velX[i] += data.accX[i] * half_dt;
+        data.velY[i] += data.accY[i] * half_dt;
+        data.velZ[i] += data.accZ[i] * half_dt;
+
+        data.energy[i] += data.energy_delta[i] * half_dt;
     }
 
     time += dt;
+
+    std::cout << "pos=(" << data.posX[0] << ", " << data.posY[0] << ", " << data.posZ[0] << ") | "
+            << "vel=(" << data.velX[0] << ", " << data.velY[0] << ", " << data.velZ[0] << ") | "
+            << "acc=(" << data.accX[0] << ", " << data.accY[0] << ", " << data.accZ[0] << ") | "
+            << "mass=" << data.mass[0] << " | "
+            << "energy=" << data.energy[0] << " | "
+            << "dE=" << data.energy_delta[0] << " | "
+            << "is_dark=" << static_cast<int>(data.is_dark[0])
+            << "\n";
+
 }

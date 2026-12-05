@@ -65,52 +65,68 @@ void SpatialGrid::build(
     const std::vector<float>& posX,
     const std::vector<float>& posY,
     const std::vector<float>& posZ,
-    const std::vector<uint8_t>& is_dark
+    const std::vector<uint8_t>& is_dark,
+    const int N
 ) {
-    int N = (int)posX.size();
-    if (N == 0 || posY.size() != (size_t)N || posZ.size() != (size_t)N
-              || is_dark.size() != (size_t)N) {
+    if (N == 0) {
         num_unique_cells_ = 0;
         return;
     }
 
-    if (N > current_max_particles_) init(N);
-
-    // Ключи
+    // Считаем количество барионов и заполняем индексы
+    int N_baryon = 0;
     for (int i = 0; i < N; ++i) {
-        if (is_dark[i]) {
-            host_keys_[i] = UINT64_MAX;
-        } else {
-            int cx = (int)std::floor(posX[i] * inv_cell_size_);
-            int cy = (int)std::floor(posY[i] * inv_cell_size_);
-            int cz = (int)std::floor(posZ[i] * inv_cell_size_);
-            host_keys_[i] = make_key(cx, cy, cz);
-        }
+        if (!is_dark[i]) ++N_baryon;
     }
 
-    // iota + sort
-    std::iota(order_.begin(), order_.begin() + N, 0u);
+    // Если барионов нет — сетка пустая
+    if (N_baryon == 0) {
+        num_unique_cells_ = 0;
+        return;
+    }
 
-    __gnu_parallel::sort(order_.begin(), order_.begin() + N,
+    // 2. Инициализируем буферы под N_baryon (а не под N)
+    if (N_baryon > current_max_particles_) init(N_baryon);
+
+    // 3. Заполняем ключи ТОЛЬКО для барионов
+    // Используем host_keys_ как временный массив для ключей барионов
+    int baryon_idx = 0;
+    for (int i = 0; i < N; ++i) {
+        if (is_dark[i]) continue; // пропускаем тёмную материю
+
+        int cx = (int)std::floor(posX[i] * inv_cell_size_);
+        int cy = (int)std::floor(posY[i] * inv_cell_size_);
+        int cz = (int)std::floor(posZ[i] * inv_cell_size_);
+
+        host_keys_[baryon_idx] = make_key(cx, cy, cz);
+        ++baryon_idx;
+    }
+
+    // 4. Сортируем индексы барионов по ключам
+    std::iota(order_.begin(), order_.begin() + N_baryon, 0u);
+    __gnu_parallel::sort(order_.begin(), order_.begin() + N_baryon,
         [&](uint32_t a, uint32_t b) { return host_keys_[a] < host_keys_[b]; });
 
-    // Перестановка
+    // 5. Формируем отсортированные ключи и индексы
+    // В sorted_idx_ храним ИСХОДНЫЕ индексы частиц (не 0..N_baryon-1)
+    // Для этого нужно восстановить исходный индекс.
+    std::vector<int> baryon_to_global(N_baryon);
+    int k = 0;
     for (int i = 0; i < N; ++i) {
-        sorted_keys_[i] = host_keys_[order_[i]];
-        sorted_idx_[i]  = order_[i];
+        if (!is_dark[i]) baryon_to_global[k++] = i;
     }
 
-    // Уникальные ключи + start/count
-    int unique_count   = 0;
-    uint64_t cur_key   = UINT64_MAX;
-    int cur_start      = 0;
-    int last_valid_idx = N;
+    for (int i = 0; i < N_baryon; ++i) {
+        sorted_keys_[i] = host_keys_[order_[i]];
+        sorted_idx_[i]  = baryon_to_global[order_[i]]; // глобальный индекс
+    }
 
-    for (int i = 0; i < N; ++i) {
-        if (sorted_keys_[i] == UINT64_MAX) {
-            last_valid_idx = i;
-            break;
-        }
+    // 6. Строим уникальные ключи и start/count
+    int unique_count = 0;
+    uint64_t cur_key = UINT64_MAX;
+    int cur_start = 0;
+
+    for (int i = 0; i < N_baryon; ++i) {
         if (sorted_keys_[i] != cur_key) {
             if (cur_key != UINT64_MAX)
                 host_count_[unique_count - 1] = i - cur_start;
@@ -122,12 +138,12 @@ void SpatialGrid::build(
         }
     }
     if (cur_key != UINT64_MAX)
-        host_count_[unique_count - 1] = last_valid_idx - cur_start;
+        host_count_[unique_count - 1] = N_baryon - cur_start;
 
     num_unique_cells_ = unique_count;
 
-    // Загрузка на GPU
-    cl_manager_.writeBufferAsync(d_sorted_indices_, sorted_idx_.data(), N * sizeof(uint32_t));
+    // 7. Загрузка на GPU
+    cl_manager_.writeBufferAsync(d_sorted_indices_, sorted_idx_.data(), N_baryon * sizeof(uint32_t));
 
     if (unique_count > 0) {
         cl_manager_.writeBufferAsync(d_unique_keys_, host_unique_keys_.data(), unique_count * sizeof(uint64_t));

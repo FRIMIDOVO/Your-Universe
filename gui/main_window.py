@@ -5,7 +5,6 @@ from gui.graphic_page import GraphicPage
 from bin.universe_py import Universe
 import queue
 from scipy.spatial.transform import Rotation as R
-import numpy as np
 
 
 class MainWindow(QMainWindow, Ui_MainWindow):
@@ -29,10 +28,6 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
         # SPH Configs
         self.horizontalSlider_h.valueChanged.connect(lambda val: self.command_queue.put(("set_h", val)))
-        self.horizontalSlider_stiffness.valueChanged.connect(lambda val: self.command_queue.put(("set_stiffness", val)))
-        self.horizontalSlider_cs.valueChanged.connect(lambda val: self.command_queue.put(("set_cs", val)))
-        self.horizontalSlider_alpha.valueChanged.connect(lambda val: self.command_queue.put(("set_alpha", val)))
-        self.horizontalSlider_gamma.valueChanged.connect(lambda val: self.command_queue.put(("set_gamma", val)))
 
         # Simulation
         self.pushButton_spawn.clicked.connect(self.pushButton_spawn_clicked)
@@ -45,6 +40,11 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
         self.show()
 
+    def window_should_close(self, u: Universe):
+        if u.window_should_close():
+            self.checkBox_render.setChecked(False)
+
+
     def update_configs(self, u: Universe):
         """Принудительно обновляет все настройки в движке"""
         
@@ -55,21 +55,14 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         
         # SPH
         current_h_val = self.horizontalSlider_h.value()
-        current_stiff_val = self.horizontalSlider_stiffness.value()
-        current_cs_val = self.horizontalSlider_cs.value()
-        current_alpha_val = self.horizontalSlider_alpha.value()
-        current_gamma_val = self.horizontalSlider_gamma.value()
 
         # Кладем их в очередь
         self.command_queue.put(("switch_calculate", current_calc_flag))
         self.command_queue.put(("switch_render", current_rend_flag))
         self.command_queue.put(("set_dt", current_dt_val))
 
+
         self.command_queue.put(("set_h", current_h_val))
-        self.command_queue.put(("set_stiffness", current_stiff_val))
-        self.command_queue.put(("set_cs", current_cs_val))
-        self.command_queue.put(("set_alpha", current_alpha_val))
-        self.command_queue.put(("set_gamma", current_gamma_val))
 
         # Сразу же обрабатываем очередь
         self.process_commands(u)
@@ -97,25 +90,11 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         h = 0.1 + (val - 1) / 99.0 * 9.9
         u.set_h(h)
 
-    def set_stiffness(self, u: Universe, val):
-        u.set_stiffness(val)
-
-    def set_cs(self, u: Universe, val):
-        u.set_cs(val)
-
-    def set_alpha(self, u: Universe, val):
-        alpha = val / 100.0
-        u.set_alpha(alpha)
-
-    def set_gamma(self, u: Universe, val):
-        # Например, от 1.0 до 5.0 (val от 100 до 500)
-        gamma = val / 100.0
-        u.set_gamma(gamma)
-
     def pushButton_spawn_clicked(self):
         args = (
             self.spinBox_b_count.value(),
             self.doubleSpinBox_b_mass.value(),
+            self.doubleSpinBox_b_temperature.value(),
             self.spinBox_b_spawn_r.value(),
             self.spinBox_b_omega.value(),
             self.spinBox_dm_count.value(),

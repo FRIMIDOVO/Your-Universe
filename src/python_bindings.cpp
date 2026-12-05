@@ -27,7 +27,6 @@ PYBIND11_MODULE(universe_py, m) {
 
         // === Simulation ===
         .def("engine_step", &Universe::engine_step, py::call_guard<py::gil_scoped_release>())
-        .def("delete_dm", &Universe::delete_dm)
         .def("clear_all", &Universe::clear_all)
         .def("render", &Universe::render)
 
@@ -37,22 +36,23 @@ PYBIND11_MODULE(universe_py, m) {
         .def("switch_calculate", &Universe::switch_calculate, py::arg("flag"))
 
         // SPH configs
-        .def("set_stiffness", &Universe::set_stiffness, py::arg("stiff"))
         .def("set_h", &Universe::set_h, py::arg("h"))
-        .def("set_rest_density", &Universe::set_rest_density, py::arg("rest_dens"))
-        .def("set_gamma", &Universe::set_gamma, py::arg("g"))
-        .def("set_alpha", &Universe::set_alpha, py::arg("a"))
-        .def("set_cs", &Universe::set_cs, py::arg("cs"))
 
         // === Particles ===
         .def("spawn_cluster", &Universe::spawn_cluster,
-            py::arg("b_count"), py::arg("b_mass"),
+            py::arg("b_count"), py::arg("b_mass"), py::arg("t"),
             py::arg("b_spawn_r"), py::arg("b_omega"),
             py::arg("dm_count"), py::arg("dm_mass"),
             py::arg("dm_spawn_r"), py::arg("dm_omega")
         )
 
-        .def("get_particle_count", &Universe::get_particle_count)
+        .def("add_particle", &Universe::add_particle,
+            py::arg("m"),
+            py::arg("t"),
+            py::arg("px"), py::arg("py"), py::arg("pz"),
+            py::arg("vx"), py::arg("vy"), py::arg("vz"),
+            py::arg("dm")
+        )
 
         // === State ===
         .def("get_time", &Universe::get_time)
@@ -102,7 +102,7 @@ PYBIND11_MODULE(universe_py, m) {
 
         // === Analysis ===
         .def("density_profile",
-            [](const Universe& self,
+            [](Universe& self,
                py::array_t<float> bin_r,
                py::array_t<float> b_density,
                py::array_t<float> dm_density)
@@ -125,7 +125,7 @@ PYBIND11_MODULE(universe_py, m) {
         )
 
         .def("rotation_curve",
-            [](const Universe& self,
+            [](Universe& self,
                py::array_t<float> r_b, py::array_t<float> b_tang_vel,
                py::array_t<float> r_dm, py::array_t<float> dm_tang_vel)
             {

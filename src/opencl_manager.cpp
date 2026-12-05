@@ -52,9 +52,8 @@ OpenCLManager::OpenCLManager() {
             { "calculate_forces_nbody" });
 
         loadPipeline("sph", "bin/kernels/sph.cl",
-            { "calculate_density_sph",
-              "calculate_pressure_sph",
-              "calculate_forces_sph" });
+            { "calculate_density_pressure_sph",
+              "calculate_forces_sph", });
 
         loadPipeline("spatial_grid", "bin/kernels/spatial_grid.cl",
             { "query_radius" });
@@ -164,5 +163,14 @@ void OpenCLManager::readBuffer(cl_mem buffer, void* ptr, size_t size) {
     if (!queue_ || !buffer || !ptr || size == 0)
         throw std::runtime_error("OpenCL: invalid readBuffer arguments.");
     cl_int err = clEnqueueReadBuffer(queue_, buffer, CL_TRUE, 0, size, ptr, 0, nullptr, nullptr);
+    checkError(err, "clEnqueueReadBuffer");
+}
+
+void OpenCLManager::readBufferAsync(cl_mem buffer, void* ptr, size_t size) {
+    if (!queue_ || !buffer || !ptr || size == 0)
+        throw std::runtime_error("OpenCL: invalid readBufferAsync arguments.");
+
+    cl_int err = clEnqueueReadBuffer(
+        queue_, buffer, CL_FALSE, 0, size, ptr, 0, nullptr, nullptr);
     checkError(err, "clEnqueueReadBuffer");
 }

@@ -1,10 +1,22 @@
-#define RHO_EPS 1e-12f
-#define PI_F 3.14159265358979323846f
+#include "units.h"
 
+// ===========================================================================
+//  Вспомогательные функции
+// ===========================================================================
+
+// Сборка нижней части ключа (X и Y по 21 биту)
+inline ulong make_cell_key_xy(int cx, int cy, int offset) {
+    ulong ux = ((ulong)(cx + offset)) & 0x1FFFFFUL;
+    ulong uy = ((ulong)(cy + offset)) & 0x1FFFFFUL;
+    return ux | (uy << 21);
+}
+
+// Формирование полного ключа ячейки добавлением координаты Z
 inline ulong make_cell_key_z(ulong key_xy, int cz, int offset) {
     return key_xy | ((((ulong)(cz + offset)) & 0x1FFFFFUL) << 42);
 }
 
+// Бинарный поиск ячейки в отсортированном массиве уникальных ключей
 inline int find_cell(
     __global const ulong* unique_keys,
     int n_uniq,
@@ -12,217 +24,254 @@ inline int find_cell(
 ) {
     int lo = 0;
     int hi = n_uniq - 1;
-    while (lo < hi) {
+
+    while (lo <= hi) {
         int mid = (lo + hi) >> 1;
-        if (unique_keys[mid] < target)
-            lo = mid + 1;
-        else
-            hi = mid;
+        ulong key = unique_keys[mid];
+
+        if (key < target)      lo = mid + 1;
+        else if (key > target) hi = mid - 1;
+        else                   return mid;
     }
-    return (unique_keys[lo] == target) ? lo : -1;
+    return -1;
 }
 
-// ============================================================================
-// 1. DENSITY (Ядро Poly6 для гладкого расчёта плотности)
-// ============================================================================
-__kernel void calculate_density_sph(
+// ===========================================================================
+//  Расчёт плотностей, давлений, скоростей звука
+// ===========================================================================
+__kernel void calculate_density_pressure_sph(
+    // Выходные буферы
+    __global float* density,
+    __global float* pressure,
+    __global float* sound_speed,
+
+    // Входные буферы
     __global const float* posX,
     __global const float* posY,
     __global const float* posZ,
+    
     __global const float* mass,
-    __global const uchar* is_dark,
-    __global float* density,
+    __global const float* energy,
+
     const int   N,
-    const float h2,
-    const float four_inv_pi_h8,
+    const float h,
+
+    // Данные из хэш-сетки
     __global const ulong* unique_keys,
     __global const uint*  sorted_indices,
     __global const int*   cell_start,
     __global const int*   cell_count,
+
     const int   n_uniq,
     const int   offset,
     const float inv_cell_size
 ) {
-    const int i = get_global_id(0);
-    if (i >= N) return;
+    uint i = get_global_id(0);
+    if (i >= (uint)N) return;
 
-    if (is_dark[i]) {
-        density[i] = 0.0f;
-        return;
-    }
+    float3 pos_i = (float3)(posX[i], posY[i], posZ[i]);
 
-    const float3 pos_i = (float3)(posX[i], posY[i], posZ[i]);
+    // Целочисленные координаты ячейки частицы i
+    int cx0 = (int)floor(pos_i.x * inv_cell_size);
+    int cy0 = (int)floor(pos_i.y * inv_cell_size);
+    int cz0 = (int)floor(pos_i.z * inv_cell_size);
 
-    const int cx = (int)floor(pos_i.x * inv_cell_size);
-    const int cy = (int)floor(pos_i.y * inv_cell_size);
-    const int cz = (int)floor(pos_i.z * inv_cell_size);
+    float rho_i = 0.0f;
 
-    float rho = 0.0f;
+    float search_radius_sq = 4.0f * h * h;
+    float norm_W = 1.0f / (M_PI_F * h * h * h);
+    float inv_h = 1.0f / h;
 
-    for (int dx = -1; dx <= 1; ++dx) {
-        const ulong key_x = ((ulong)(cx + dx + offset)) & 0x1FFFFFUL;
+    // Перебор куба 3x3x3 вокруг ячейки частицы i
+    for (int dx = -1; dx <= 1; dx++) {
+        for (int dy = -1; dy <= 1; dy++) {
+            ulong key_xy = make_cell_key_xy(cx0 + dx, cy0 + dy, offset);
 
-        for (int dy = -1; dy <= 1; ++dy) {
-            const ulong key_xy = key_x | ((((ulong)(cy + dy + offset)) & 0x1FFFFFUL) << 21);
+            for (int dz = -1; dz <= 1; dz++) {
+                ulong target_key = make_cell_key_z(key_xy, cz0 + dz, offset);
 
-            for (int dz = -1; dz <= 1; ++dz) {
-                const ulong key = make_cell_key_z(key_xy, cz + dz, offset);
-                const int ci = find_cell(unique_keys, n_uniq, key);
-                if (ci < 0) continue;
+                int cell_idx = find_cell(unique_keys, n_uniq, target_key);
+                if (cell_idx == -1) continue;
 
-                const int start = cell_start[ci];
-                const int end   = start + cell_count[ci];
+                int start = cell_start[cell_idx];
+                int count = cell_count[cell_idx];
 
-                for (int k = start; k < end; ++k) {
-                    const int j = sorted_indices[k];
-                    const float mj = mass[j];
-                    if (is_dark[j] || mj <= 0.0f) continue;
+                for (int k = 0; k < count; k++) {
+                    uint j = sorted_indices[start + k];
 
-                    const float3 r = (float3)(posX[j], posY[j], posZ[j]) - pos_i;
-                    const float r2 = dot(r, r);
+                    float3 pos_j = (float3)(posX[j], posY[j], posZ[j]);
+                    float3 dr = pos_i - pos_j;
+                    float dist_sq = dot(dr, dr);
 
-                    if (r2 >= h2) continue;
-                    const float d = h2 - r2;
-                    rho += mj * d * d * d;
+                    if (dist_sq < search_radius_sq) {
+                        float dist = sqrt(dist_sq);
+                        float q = dist * inv_h;
+
+                        // Кусочный профиль кубического сплайна f(q)
+                        float f_q;
+                        if (q < 1.0f) {
+                            f_q = 1.0f - 1.5f * q * q + 0.75f * q * q * q;
+                        } else {
+                            float t = 2.0f - q;
+                            f_q = 0.25f * t * t * t;
+                        }
+
+                        rho_i += mass[j] * f_q;
+                    }
                 }
             }
         }
     }
 
-    density[i] = rho * four_inv_pi_h8;
+    // Применяем нормировку один раз после всех циклов
+    rho_i *= norm_W;
+
+    // Считаем давление и скорость звука один раз для частицы i
+    float u_i = energy[i];
+    float P_i  = (SIM_GAMMA - 1.0f) * rho_i * u_i;
+    float cs_i = sqrt(SIM_GAMMA * (SIM_GAMMA - 1.0f) * u_i);
+
+    density[i]     = rho_i;
+    pressure[i]    = P_i;
+    sound_speed[i] = cs_i;
 }
 
-// ============================================================================
-// 2. PRESSURE (Уравнение состояния; пишем сразу P / rho^2)
-// ============================================================================
-__kernel void calculate_pressure_sph(
-    __global const float* density,
-    __global const uchar* is_dark,
-    __global float* pressure,
-    const int   N,
-    const float rest_density,
-    const float k_rd_inv_g,
-    const float gamma
-) {
-    const int i = get_global_id(0);
-    if (i >= N) return;
 
-    const float rho = density[i];
-    if (is_dark[i] || rho <= RHO_EPS) {
-        pressure[i] = 0.0f;
-        return;
-    }
-
-    const float ratio = rho * native_recip(rest_density);
-    const float p = fmax(0.0f, k_rd_inv_g * (native_exp2(gamma * native_log2(ratio)) - 1.0f));
-    pressure[i] = p * native_recip(rho * rho);
-}
-
-// ============================================================================
-// 3. FORCES (Ядро Spiky Дебруна против слипания частиц + вязкость Монагана)
-// ============================================================================
+// ===========================================================================
+//  Расчёт сил давления и скорости нагрева
+// ===========================================================================
 __kernel void calculate_forces_sph(
-    __global const float* posX,
-    __global const float* posY,
-    __global const float* posZ,
-    __global const float* velX,
-    __global const float* velY,
-    __global const float* velZ,
-    __global const float* mass,
-    __global const uchar* is_dark,
+    // Выходные буферы
     __global float* accX,
     __global float* accY,
     __global float* accZ,
+    __global float* d_energy_acc,
+
+    // Входные буферы
+    __global const float* posX,
+    __global const float* posY,
+    __global const float* posZ,
+
+    __global const float* velX,
+    __global const float* velY,
+    __global const float* velZ,
+
+    __global const float* mass,
     __global const float* density,
     __global const float* pressure,
+    __global const float* sound_speed,
+
     const int   N,
     const float h,
-    const float h2,
-    const float twfour_inv_pi_h8, // Оставлено для совместимости сигнатуры с C++
-    const float alpha,
-    const float cs,
+
+    // Данные из хэш-сетки
     __global const ulong* unique_keys,
     __global const uint*  sorted_indices,
     __global const int*   cell_start,
     __global const int*   cell_count,
+
     const int   n_uniq,
     const int   offset,
     const float inv_cell_size
 ) {
-    const int i = get_global_id(0);
-    if (i >= N) return;
-    if (is_dark[i]) return;
+    uint i = get_global_id(0);
+    if (i >= (uint)N) return;
 
-    const float rho1 = density[i];
-    if (rho1 <= RHO_EPS) return;
+    float3 pos_i = (float3)(posX[i], posY[i], posZ[i]);
+    float3 vel_i = (float3)(velX[i], velY[i], velZ[i]);
+    float  rho_i = density[i];
+    float  P_i   = pressure[i];
+    float  c_i   = sound_speed[i];
 
-    const float3 pos_i = (float3)(posX[i], posY[i], posZ[i]);
-    const float3 vel_i = (float3)(velX[i], velY[i], velZ[i]);
-    const float p_rho2_i = pressure[i];
+    int cx0 = (int)floor(pos_i.x * inv_cell_size);
+    int cy0 = (int)floor(pos_i.y * inv_cell_size);
+    int cz0 = (int)floor(pos_i.z * inv_cell_size);
 
-    // Константа градиента ядра Spiky: 45 / (pi * h^6)
-    const float spiky_grad = 45.0f * native_recip(PI_F * h2 * h2 * h2);
-    const float two_visc_coeff = -2.0f * alpha * cs * h;
-    const float eps_h2 = 0.01f * h2;
+    float3 acc_sph = (float3)(0.0f, 0.0f, 0.0f);
+    float  energy_rate = 0.0f;
+    float  search_radius_sq = 4.0f * h * h;
 
-    float3 acc = (float3)(0.0f);
+    // Вынесли из блока расчёта для оптимизации
+    float gradW_coeff = 1.0f / (M_PI_F * h * h * h * h * h);
+    float inv_h = 1.0f / h;
+    float P_inv_rho_sq_i = P_i / (rho_i * rho_i);   
 
-    const int cx = (int)floor(pos_i.x * inv_cell_size);
-    const int cy = (int)floor(pos_i.y * inv_cell_size);
-    const int cz = (int)floor(pos_i.z * inv_cell_size);
+    // Перебор куба 3x3x3 вокруг ячейки частицы i
+    for (int dx = -1; dx <= 1; dx++) {
+        for (int dy = -1; dy <= 1; dy++) {
+            ulong key_xy = make_cell_key_xy(cx0 + dx, cy0 + dy, offset);
 
-    for (int dx = -1; dx <= 1; ++dx) {
-        const ulong key_x = ((ulong)(cx + dx + offset)) & 0x1FFFFFUL;
+            for (int dz = -1; dz <= 1; dz++) {
+                ulong target_key = make_cell_key_z(key_xy, cz0 + dz, offset);
 
-        for (int dy = -1; dy <= 1; ++dy) {
-            const ulong key_xy = key_x | ((((ulong)(cy + dy + offset)) & 0x1FFFFFUL) << 21);
+                int cell_idx = find_cell(unique_keys, n_uniq, target_key);
+                if (cell_idx == -1) continue;
 
-            for (int dz = -1; dz <= 1; ++dz) {
-                const ulong key = make_cell_key_z(key_xy, cz + dz, offset);
-                const int ci = find_cell(unique_keys, n_uniq, key);
-                if (ci < 0) continue;
+                int start = cell_start[cell_idx];
+                int count = cell_count[cell_idx];
 
-                const int start = cell_start[ci];
-                const int end   = start + cell_count[ci];
+                for (int k = 0; k < count; k++) {
+                    uint j = sorted_indices[start + k];
+                    if (i == j) continue; // Саму себя при расчёте сил пропускаем
 
-                for (int k = start; k < end; ++k) {
-                    const int j = sorted_indices[k];
-                    if (j == i || is_dark[j]) continue;
+                    float3 pos_j = (float3)(posX[j], posY[j], posZ[j]);
+                    float3 dr = pos_i - pos_j;
+                    float dist_sq = dot(dr, dr);
 
-                    const float rho2 = density[j];
-                    const float mj = mass[j];
-                    if (rho2 <= RHO_EPS || mj <= 0.0f) continue;
+                    if (dist_sq < search_radius_sq) {
+                        float  dist  = sqrt(dist_sq);
+                        float3 vel_j = (float3)(velX[j], velY[j], velZ[j]);
+                        float3 dv    = vel_i - vel_j;
 
-                    const float3 r = pos_i - (float3)(posX[j], posY[j], posZ[j]);
-                    const float r2 = dot(r, r);
+                        float m_j   = mass[j];
+                        float rho_j = density[j];
+                        float P_j   = pressure[j];
+                        float c_j   = sound_speed[j];
 
-                    // Защита от деления на ноль при r -> 0
-                    if (r2 <= 1e-12f || r2 >= h2) continue;
+                        // Градиент ядра
+                        float q = dist * inv_h;
+                        float df_dq_over_q;
 
-                    const float inv_r = native_rsqrt(r2);
-                    const float dist  = r2 * inv_r;
-                    const float diff  = h - dist;
+                        if (q < 1.0f) {
+                            df_dq_over_q = -3.0f + 2.25f * q;
+                        } else {
+                            float t = 2.0f - q;
+                            // Защита на случай q == 0 (хотя здесь q >= 1.0)
+                            df_dq_over_q = (-0.75f * t * t) / q;
+                        }
 
-                    // Градиент ядра Spiky: максимальное отталкивание при сближении
-                    const float grad_mag = spiky_grad * diff * diff * inv_r;
+                        float3 gradW = (gradW_coeff * df_dq_over_q) * dr;
+                        
+                        // Искусственная вязкость
+                        float Pi_ij = 0.0f;
+                        float dv_dot_dr = dot(dv, dr); // Скалярное произведение векторов dv и dr
 
-                    const float3 v_diff = vel_i - (float3)(velX[j], velY[j], velZ[j]);
-                    const float dot_prod = dot(v_diff, r);
+                        if (dv_dot_dr < 0.0f) {        // Работает только при сближении частиц
+                            float c_ij   = 0.5f * (c_i + c_j);
+                            float rho_ij = 0.5f * (rho_i + rho_j);
+                            
+                            // Коэффициент сближения mu_ij (защита 0.01*h^2 от деления на ноль)
+                            float mu_ij = (h * dv_dot_dr) / (dist_sq + 0.01f * h * h);
+                            
+                            Pi_ij = (-SIM_ALPHA * c_ij * mu_ij + SIM_BETA * mu_ij * mu_ij) / rho_ij;
+                        }
 
-                    float PI_12 = 0.0f;
-                    if (dot_prod < 0.0f) {
-                        const float denom = (r2 + eps_h2) * (rho1 + rho2);
-                        PI_12 = (two_visc_coeff * dot_prod) * native_recip(denom);
+                        float P_inv_rho_sq_j = P_j / (rho_j * rho_j);
+                        float term = P_inv_rho_sq_i + P_inv_rho_sq_j + Pi_ij;
+                    
+                        acc_sph -= m_j * term * gradW;  // ускорение
+
+                        energy_rate += 0.5f * m_j * term * dot(dv, gradW);  // изменение энергии
+
                     }
-
-                    const float sph_factor = p_rho2_i + pressure[j] + PI_12;
-                    acc += r * (mj * sph_factor * grad_mag);
                 }
             }
         }
     }
 
-    accX[i] += acc.x;
-    accY[i] += acc.y;
-    accZ[i] += acc.z;
+    // Прибавляем к общему буферу ускорений
+    accX[i]  += acc_sph.x;
+    accY[i]  += acc_sph.y;
+    accZ[i]  += acc_sph.z;
+    d_energy_acc[i] = energy_rate;
 }
