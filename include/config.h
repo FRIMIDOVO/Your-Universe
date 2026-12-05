@@ -1,5 +1,7 @@
 #pragma once
 
+#include "units.h"
+
 
 struct VisualizerConfig {
     // Вкл/выкл рендер
@@ -12,7 +14,7 @@ struct VisualizerConfig {
 
     // Диапазон значений для конвертации в цвета
     float range_min = 0.0f;
-    float range_max = 100.0f;
+    float range_max = (SIM_R * 100.0f) / (SIM_MU * (SIM_GAMMA - 1));
 };
 
 struct PhysicsConfig {

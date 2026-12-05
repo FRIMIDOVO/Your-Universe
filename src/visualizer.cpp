@@ -111,27 +111,54 @@ void Visualizer::draw(
     EndDrawing();
 }
 
-std::vector<float> Visualizer::map_colors(float& range_min, float& range_max, const std::vector<float>& values, int count) {
-    std::vector<float> colors(values.size() * 4);
+std::vector<float> Visualizer::map_colors(float range_min, float range_max, const std::vector<float>& values, int count) {
+    if (values.empty() || count <= 0) return {};
+
+    const size_t n = std::min<size_t>(count, values.size());
+    std::vector<float> colors(n * 4);
 
     const float range = range_max - range_min;
+    const float inv_range = (range > 1e-8f) ? (1.0f / range) : 0.0f;
 
-    for (size_t i = 0; i < count; ++i) {
-        float normalized = (range > 0.0f)
-            ? (values[i] - range_min) / range
-            : 0.5f;
+    // Опорные точки градиента: {позиция t, R, G, B, Alpha}
+    struct Stop { float t, r, g, b, a; };
+    constexpr Stop stops[] = {
+        { 0.00f, 0.04f, 0.08f, 0.28f, 0.25f }, // Холодный разреженный газ (тёмно-синий)
+        { 0.25f, 0.12f, 0.45f, 0.85f, 0.45f }, // Средняя плотность (насыщенный голубой)
+        { 0.55f, 0.95f, 0.65f, 0.20f, 0.70f }, // Нагрев (тёплый золотисто-янтарный)
+        { 0.80f, 1.00f, 0.35f, 0.10f, 0.88f }, // Сильное сжатие (яркий оранжево-красный)
+        { 1.00f, 1.00f, 0.96f, 0.88f, 1.00f }  // Ядро / ударная волна (раскалённый белый)
+    };
+    constexpr int num_stops = sizeof(stops) / sizeof(stops[0]);
 
-        normalized = std::clamp(normalized, 0.0f, 1.0f);
+    for (size_t i = 0; i < n; ++i) {
+        float t = (inv_range > 0.0f) ? (values[i] - range_min) * inv_range : 0.5f;
+        t = std::clamp(t, 0.0f, 1.0f);
 
-        // Градиент: синий -> фиолетовый -> красный
-        colors[i * 4 + 0] = 1.0f;
-        colors[i * 4 + 1] = 1.0f;
-        colors[i * 4 + 2] = 1.0f;
-        colors[i * 4 + 3] = 1.0f;
+        // Находим нужный сегмент между опорными точками
+        int idx = 0;
+        while (idx < num_stops - 2 && t > stops[idx + 1].t) {
+            ++idx;
+        }
+
+        const Stop& s0 = stops[idx];
+        const Stop& s1 = stops[idx + 1];
+
+        // Локальный прогресс внутри сегмента [0..1]
+        float k = (t - s0.t) / (s1.t - s0.t);
+
+        // Кубическое сглаживание (S-кривая): убирает резкие изломы на стыках цветов
+        k = k * k * (3.0f - 2.0f * k);
+
+        colors[i * 4 + 0] = s0.r + (s1.r - s0.r) * k;
+        colors[i * 4 + 1] = s0.g + (s1.g - s0.g) * k;
+        colors[i * 4 + 2] = s0.b + (s1.b - s0.b) * k;
+        colors[i * 4 + 3] = s0.a + (s1.a - s0.a) * k;
     }
 
     return colors;
 }
+
 
 void OrbitCamera::update(float dt) {
     // Вращение вокруг цели (ПКМ)

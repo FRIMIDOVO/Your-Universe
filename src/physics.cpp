@@ -100,7 +100,8 @@ void PhysicsEngine::step() {
         gpu.d_accX, gpu.d_accY, gpu.d_accZ,
         gpu.d_posX, gpu.d_posY, gpu.d_posZ,
         gpu.d_velX, gpu.d_velY, gpu.d_velZ,
-        gpu.d_mass, gpu.d_energy, gpu.d_energy_delta,
+        gpu.d_mass, gpu.d_is_dark,
+        gpu.d_energy, gpu.d_energy_delta,
         gpu.d_density, gpu.d_pressure, gpu.d_sound_speed,
         spatial_grid.getUniqueKeys(),
         spatial_grid.getSortedIndices(),
@@ -131,14 +132,4 @@ void PhysicsEngine::step() {
     }
 
     time += dt;
-
-    std::cout << "pos=(" << data.posX[0] << ", " << data.posY[0] << ", " << data.posZ[0] << ") | "
-            << "vel=(" << data.velX[0] << ", " << data.velY[0] << ", " << data.velZ[0] << ") | "
-            << "acc=(" << data.accX[0] << ", " << data.accY[0] << ", " << data.accZ[0] << ") | "
-            << "mass=" << data.mass[0] << " | "
-            << "energy=" << data.energy[0] << " | "
-            << "dE=" << data.energy_delta[0] << " | "
-            << "is_dark=" << static_cast<int>(data.is_dark[0])
-            << "\n";
-
 }

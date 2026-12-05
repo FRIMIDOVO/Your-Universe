@@ -57,8 +57,6 @@ void Universe::render() {
     if (viz.render && visualizer != nullptr) {
         const CpuBuffers& frame = engine.get_cpu_buffers();
         const int N = static_cast<int>(engine.get_particles_count());
-
-        std::cerr << N << '|' <<  frame.accX.size() << "\n";
         
         visualizer->draw(
             frame.posX, frame.posY, frame.posZ,

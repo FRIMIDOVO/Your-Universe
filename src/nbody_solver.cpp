@@ -20,13 +20,16 @@ void NBodySolver::solve(
     // Заполняем аргументы ядра
     {
         cl_uint idx = 0;
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posX);
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posY);
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posZ);
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_mass);
         clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_accX);
         clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_accY);
         clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_accZ);
+
+        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posX);
+        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posY);
+        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posZ);
+
+        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_mass);
+
         clSetKernelArg(kernel, idx++, sizeof(int), &N);
     }
 

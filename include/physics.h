@@ -39,7 +39,7 @@ public:
 
     // Обновление размера хэш-сетки
     void update_cell_size() {
-        spatial_grid.set_cell_size(physics.h);
+        spatial_grid.set_cell_size(physics.h * 2.0f);
     }
 
 private:

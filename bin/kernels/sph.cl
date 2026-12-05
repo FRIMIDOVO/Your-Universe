@@ -51,6 +51,7 @@ __kernel void calculate_density_pressure_sph(
     __global const float* posZ,
     
     __global const float* mass,
+    __global const char*  is_dark,
     __global const float* energy,
 
     const int   N,
@@ -67,7 +68,7 @@ __kernel void calculate_density_pressure_sph(
     const float inv_cell_size
 ) {
     uint i = get_global_id(0);
-    if (i >= (uint)N) return;
+    if (i >= (uint)N || is_dark[i] == 1) return;
 
     float3 pos_i = (float3)(posX[i], posY[i], posZ[i]);
 
@@ -98,6 +99,8 @@ __kernel void calculate_density_pressure_sph(
 
                 for (int k = 0; k < count; k++) {
                     uint j = sorted_indices[start + k];
+
+                    if (is_dark[j] == 1) continue;
 
                     float3 pos_j = (float3)(posX[j], posY[j], posZ[j]);
                     float3 dr = pos_i - pos_j;
@@ -157,6 +160,7 @@ __kernel void calculate_forces_sph(
     __global const float* velZ,
 
     __global const float* mass,
+    __global const char*  is_dark,
     __global const float* density,
     __global const float* pressure,
     __global const float* sound_speed,
@@ -175,7 +179,7 @@ __kernel void calculate_forces_sph(
     const float inv_cell_size
 ) {
     uint i = get_global_id(0);
-    if (i >= (uint)N) return;
+    if (i >= (uint)N || is_dark[i] == 1) return;
 
     float3 pos_i = (float3)(posX[i], posY[i], posZ[i]);
     float3 vel_i = (float3)(velX[i], velY[i], velZ[i]);
@@ -212,7 +216,7 @@ __kernel void calculate_forces_sph(
 
                 for (int k = 0; k < count; k++) {
                     uint j = sorted_indices[start + k];
-                    if (i == j) continue; // Саму себя при расчёте сил пропускаем
+                    if (i == j || is_dark[j] == 1) continue;
 
                     float3 pos_j = (float3)(posX[j], posY[j], posZ[j]);
                     float3 dr = pos_i - pos_j;

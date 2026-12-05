@@ -199,19 +199,7 @@ void DataStorage::download_from_gpu() {
     download(cpu_buffers_.accX, gpu_buffers_.d_accX);
     download(cpu_buffers_.accY, gpu_buffers_.d_accY);
     download(cpu_buffers_.accZ, gpu_buffers_.d_accZ);
-
-    download(cpu_buffers_.posX, gpu_buffers_.d_posX);
-    download(cpu_buffers_.posY, gpu_buffers_.d_posY);
-    download(cpu_buffers_.posZ, gpu_buffers_.d_posZ);
-
-    download(cpu_buffers_.velX, gpu_buffers_.d_velX);
-    download(cpu_buffers_.velY, gpu_buffers_.d_velY);
-    download(cpu_buffers_.velZ, gpu_buffers_.d_velZ);
-
-    download(cpu_buffers_.mass, gpu_buffers_.d_mass);
-    download(cpu_buffers_.energy, gpu_buffers_.d_energy);
     download(cpu_buffers_.energy_delta, gpu_buffers_.d_energy_delta);
-    download(cpu_buffers_.is_dark, gpu_buffers_.d_is_dark);
 
     // Ждём завершения асинхронного чтения
     clm_.finish_queue();

@@ -87,7 +87,7 @@ public:
         }
 
         
-        rlUpdateVertexBuffer(vbo_, packed_data_.data(), N * 4 * sizeof(float), 0);
+        rlUpdateVertexBuffer(vbo_, packed_data_.data(), N * 8 * sizeof(float), 0);
 
         BeginMode3D(camera.get_camera());
 
@@ -99,10 +99,7 @@ public:
 
         Camera cam = camera.get_camera();
 
-        Matrix view = GetCameraMatrix(cam);
-        Matrix projection = MatrixPerspective(cam.fovy * DEG2RAD, (double)GetScreenWidth() / GetScreenHeight(), 0.01, 100000.0);
-
-        Matrix mvp = MatrixMultiply(projection, view);
+        Matrix mvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());   // NEVER TOUCH THIS STRING
         SetShaderValueMatrix(particle_shader_, mvp_location_, mvp);
 
         glEnable(GL_PROGRAM_POINT_SIZE_VALUE);
@@ -151,5 +148,5 @@ private:
     bool show_dark_matter = true;
 
     // Вспомогательная функция для конвертации диапазона значений в цвета
-    std::vector<float> map_colors(float& range_min, float& range_max, const std::vector<float>& values, int count);
+    std::vector<float> map_colors(float range_min, float range_max, const std::vector<float>& values, int count);
 };
