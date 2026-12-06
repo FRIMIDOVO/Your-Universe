@@ -174,3 +174,20 @@ void OpenCLManager::readBufferAsync(cl_mem buffer, void* ptr, size_t size) {
         queue_, buffer, CL_FALSE, 0, size, ptr, 0, nullptr, nullptr);
     checkError(err, "clEnqueueReadBuffer");
 }
+
+void OpenCLManager::setKernelArg(
+    cl_kernel kernel,
+    const std::string& kernel_name,
+    cl_uint index,
+    size_t size,
+    const void* value
+) {
+    cl_int err = clSetKernelArg(kernel, index, size, value);
+    if (err != CL_SUCCESS) {
+        throw std::runtime_error(
+            "OpenCLManager: clSetKernelArg failed for kernel '" + kernel_name +
+            "' at index " + std::to_string(index) +
+            ", error: " + std::to_string(err)
+        );
+    }
+}

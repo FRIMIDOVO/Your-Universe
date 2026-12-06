@@ -11,17 +11,21 @@
 // ===========================================================================
 class NBodySolver {
 public:
-    explicit NBodySolver(OpenCLManager& manager);
+    explicit NBodySolver(OpenCLManager& clm);
     ~NBodySolver() = default;
 
-    void solve(
-        cl_mem d_accX, cl_mem d_accY, cl_mem d_accZ,    // буфер ускорений для накопления
-        cl_mem d_posX, cl_mem d_posY, cl_mem d_posZ,    // буфер координат
-        cl_mem d_mass,                                  // массы
+    // Запрет на копирование
+    NBodySolver(const NBodySolver&) = delete;
+    NBodySolver& operator=(const NBodySolver&) = delete;
 
-        int N                                           // кол-во частиц
+    void solve(
+        cl_mem d_accX, cl_mem d_accY, cl_mem d_accZ,    // Ускорения
+        cl_mem d_posX, cl_mem d_posY, cl_mem d_posZ,    // Координаты
+        cl_mem d_mass,                                  // Массы
+
+        int N                                           // Кол-во частиц
     );
 
 private:
-    OpenCLManager& clManager;
+    OpenCLManager& clm_;
 };

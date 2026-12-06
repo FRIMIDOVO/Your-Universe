@@ -11,6 +11,11 @@
 #include <random>
 #include <cmath>
 
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
 namespace {
     std::mt19937 rng(std::random_device{}());
 
@@ -18,29 +23,114 @@ namespace {
         return std::uniform_real_distribution<float>(min, max)(rng);
     }
 
-    void random_position(float radius, float& x, float& y, float& z) {
-        float cosTheta = random_float(-1.0f, 1.0f);
-        float phi      = random_float(0.0f, 2.0f * 3.14159265f);
-        float r        = radius * std::cbrt(random_float(0.0f, 1.0f));
-        float sinTheta = std::sqrt(1.0f - cosTheta * cosTheta);
+    constexpr float PROFILE_SCALE = 0.2f;
 
-        x = r * sinTheta * std::cos(phi);
-        y = r * sinTheta * std::sin(phi);
-        z = r * cosTheta;
+    struct MassProfile {
+        float total_mass;
+        float radius;
+        float scale;
+        float normalization;
+    };
+
+    // Доля массы внутри радиуса для профиля Пламмера.
+    float plummer_fraction(float r, float a) {
+        const float r2 = r * r;
+        const float a2 = a * a;
+
+        return (r * r2) / std::pow(r2 + a2, 1.5f);
     }
 
-    void random_velocity(float px, float py, float pz,
-                         float omega, float temperature,
-                         float& vx, float& vy, float& vz) {
-        vx = -omega * py;
-        vy =  omega * px;
-        vz =  0.0f;
+    MassProfile make_profile(int count, float particle_mass, float radius) {
+        if (count < 0 || particle_mass < 0.0f || radius <= 0.0f) {
+            throw std::invalid_argument("Invalid cluster parameters");
+        }
 
-        vx += random_float(-temperature, temperature);
-        vy += random_float(-temperature, temperature);
-        vz += random_float(-temperature, temperature);
+        const float scale = radius * PROFILE_SCALE;
+
+        return {
+            count * particle_mass,
+            radius,
+            scale,
+            plummer_fraction(radius, scale)
+        };
+    }
+
+    // Случайная точка с распределением Пламмера.
+    void random_plummer_position(
+        const MassProfile& profile,
+        float& x, float& y, float& z
+    ) {
+        const float u = random_float(0.0f, 1.0f) * profile.normalization;
+
+        // Обратная функция распределения Пламмера.
+        const float q = std::pow(u, 2.0f / 3.0f);
+        const float r = profile.scale * std::sqrt(q / (1.0f - q));
+
+        const float cos_theta = random_float(-1.0f, 1.0f);
+        const float phi = random_float(0.0f, 2.0f * PI);
+        const float sin_theta = std::sqrt(1.0f - cos_theta * cos_theta);
+
+        x = r * sin_theta * std::cos(phi);
+        y = r * sin_theta * std::sin(phi);
+        z = r * cos_theta;
+    }
+
+    // Масса компонента внутри заданного радиуса.
+    float enclosed_mass(const MassProfile& profile, float r) {
+        if (profile.total_mass <= 0.0f || r <= 0.0f)
+            return 0.0f;
+
+        const float fraction =
+            plummer_fraction(std::min(r, profile.radius), profile.scale);
+
+        return profile.total_mass * fraction / profile.normalization;
+    }
+
+    // Скорость вращения вокруг оси Z.
+    void calculate_velocity(
+        float px, float py, float pz,
+        const MassProfile& baryons,
+        const MassProfile& dark_matter,
+        float rotation_fraction,
+        float& vx, float& vy, float& vz
+    ) {
+        const float r = std::sqrt(px * px + py * py + pz * pz);
+        const float r_xy = std::sqrt(px * px + py * py);
+
+        if (r < 1e-6f) {
+            vx = vy = vz = 0.0f;
+            return;
+        }
+
+        const float mass =
+            enclosed_mass(baryons, r) +
+            enclosed_mass(dark_matter, r);
+
+        // Круговая скорость с учётом гравитационного смягчения.
+        const float eps2 = SIM_EPSILON * SIM_EPSILON;
+        const float denom = std::pow(r * r + eps2, 1.5f);
+
+        const float vc = std::sqrt(
+            fmaxf(0.0f, SIM_G * mass * r * r / denom)
+        );
+
+        const float speed = vc * rotation_fraction;
+
+        // Направление вращения вокруг оси Z.
+        if (r_xy > 1e-6f) {
+            vx = -py / r_xy * speed;
+            vy =  px / r_xy * speed;
+            vz = 0.0f;
+        } else {
+            // Для точки на оси Z выбираем произвольное
+            // перпендикулярное направление.
+            vx = speed;
+            vy = 0.0f;
+            vz = 0.0f;
+        }
     }
 }
+
 
 void Universe::switch_render(bool flag) {
     if (flag && visualizer == nullptr) {
@@ -85,33 +175,65 @@ void Universe::add_particle(
     );
 }
 
+
 void Universe::spawn_cluster(
-    int   b_count,  float b_mass, float t,  float b_spawn_r,  float b_omega,
-    int   dm_count, float dm_mass, float dm_spawn_r, float dm_omega
-)
-{
-    // Барионная материя
+    int   b_count,  float b_mass,  float t,
+    float b_spawn_r, float b_rotation,
+    int   dm_count, float dm_mass,
+    float dm_spawn_r, float dm_rotation
+) {
+    // Создаём профили обоих компонентов.
+    const MassProfile baryons =
+        make_profile(b_count, b_mass, b_spawn_r);
+
+    const MassProfile dark_matter =
+        make_profile(dm_count, dm_mass, dm_spawn_r);
+
+    // Барионная материя.
     for (int i = 0; i < b_count; ++i) {
         float px, py, pz;
-        random_position(b_spawn_r, px, py, pz);
+        random_plummer_position(baryons, px, py, pz);
 
         float vx, vy, vz;
-        random_velocity(px, py, pz, b_omega, b_omega * 0.05f, vx, vy, vz);
+        calculate_velocity(
+            px, py, pz,
+            baryons, dark_matter,
+            std::clamp(b_rotation, 0.0f, 1.0f),
+            vx, vy, vz
+        );
 
-        add_particle(b_mass, t, px, py, pz, vx, vy, vz, false);
+        add_particle(
+            b_mass, t,
+            px, py, pz,
+            vx, vy, vz,
+            false
+        );
     }
 
-    // Тёмная материя
+    // Тёмная материя.
     for (int i = 0; i < dm_count; ++i) {
         float px, py, pz;
-        random_position(dm_spawn_r, px, py, pz);
+        random_plummer_position(dark_matter, px, py, pz);
 
         float vx, vy, vz;
-        random_velocity(px, py, pz, dm_omega, dm_omega * 0.05f, vx, vy, vz);
+        calculate_velocity(
+            px, py, pz,
+            baryons, dark_matter,
+            std::clamp(dm_rotation, 0.0f, 1.0f),
+            vx, vy, vz
+        );
 
-        add_particle(dm_mass, 0.0f, px, py, pz, vx, vy, vz, true);
+        add_particle(
+            dm_mass, 0.0f,
+            px, py, pz,
+            vx, vy, vz,
+            true
+        );
     }
+
+    engine.update_cell_size();
 }
+
 
 void Universe::save_cluster(const std::filesystem::path& save) {
     if (save.empty()) return;

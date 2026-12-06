@@ -148,7 +148,7 @@ __kernel void calculate_forces_sph(
     __global float* accX,
     __global float* accY,
     __global float* accZ,
-    __global float* d_energy_acc,
+    __global float* d_energy_delta,
 
     // Входные буферы
     __global const float* posX,
@@ -277,5 +277,5 @@ __kernel void calculate_forces_sph(
     accX[i]  += acc_sph.x;
     accY[i]  += acc_sph.y;
     accZ[i]  += acc_sph.z;
-    d_energy_acc[i] = energy_rate;
+    d_energy_delta[i] = energy_rate;
 }

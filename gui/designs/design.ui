@@ -159,7 +159,7 @@
               <number>1</number>
              </property>
              <property name="maximum">
-              <number>1000</number>
+              <number>5000</number>
              </property>
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
@@ -172,7 +172,7 @@
            <item row="0" column="3">
             <widget class="QLabel" name="label_9">
              <property name="text">
-              <string>1.000</string>
+              <string>5.000</string>
              </property>
              <property name="alignment">
               <set>Qt::AlignCenter</set>
@@ -463,6 +463,9 @@
             <widget class="QDoubleSpinBox" name="doubleSpinBox_b_temperature">
              <property name="minimum">
               <double>0.100000000000000</double>
+             </property>
+             <property name="maximum">
+              <double>10000.000000000000000</double>
              </property>
             </widget>
            </item>

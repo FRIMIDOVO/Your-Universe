@@ -44,8 +44,10 @@ public:
     );
 
     void spawn_cluster(
-        int   b_count,  float b_mass, float t,  float b_spawn_r,  float b_omega,
-        int   dm_count, float dm_mass, float dm_spawn_r, float dm_omega
+        int   b_count,  float b_mass,  float t,
+        float b_spawn_r, float b_rotation,
+        int   dm_count, float dm_mass,
+        float dm_spawn_r, float dm_rotation
     );
 
     // Сохранение и удаление вселенных

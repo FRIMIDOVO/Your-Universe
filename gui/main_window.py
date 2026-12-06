@@ -4,6 +4,7 @@ from gui.designs.design import Ui_MainWindow
 from gui.graphic_page import GraphicPage
 from bin.universe_py import Universe
 import queue
+import math
 from scipy.spatial.transform import Rotation as R
 
 
@@ -81,9 +82,13 @@ class MainWindow(QMainWindow, Ui_MainWindow):
     def switch_render(self, u: Universe, flag):
         u.switch_render(flag)
 
+
     def set_dt(self, u: Universe, val):
-        exponent = -3.0 + (val - 1) / 999.0 * 3.0
+        dt_min, dt_max = 0.001, 5.0
+        t = (val - 1) / 4999.0
+        exponent = math.log10(dt_min) + t * (math.log10(dt_max) - math.log10(dt_min))
         u.set_dt(10 ** exponent)
+
 
     def set_h(self, u: Universe, val):
         # Например, от 0.1 до 10.0 (val от 1 до 100)
@@ -96,11 +101,11 @@ class MainWindow(QMainWindow, Ui_MainWindow):
             self.doubleSpinBox_b_mass.value(),
             self.doubleSpinBox_b_temperature.value(),
             self.spinBox_b_spawn_r.value(),
-            self.spinBox_b_omega.value(),
+            self.spinBox_b_omega.value() / 100,
             self.spinBox_dm_count.value(),
             self.doubleSpinBox_dm_mass.value(),
             self.spinBox_dm_spawn_r.value(),
-            self.spinBox_dm_omega.value()
+            self.spinBox_dm_omega.value() / 100
         )
         self.command_queue.put(("spawn_cluster", *args))
 

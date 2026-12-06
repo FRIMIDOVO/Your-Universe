@@ -30,6 +30,15 @@ public:
 
     cl_kernel getKernel(const std::string& pipeline, const std::string& kernel) const;
 
+    // Безопасная установка аргумента ядра
+    static void setKernelArg(
+        cl_kernel kernel,
+        const std::string& kernel_name,
+        cl_uint index,
+        size_t size,
+        const void* value
+    );
+
 private:
     struct Pipeline {
         cl_program program = nullptr;

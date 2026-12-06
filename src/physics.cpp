@@ -1,5 +1,6 @@
 #include "physics.h"
 #include "data_storage.h"
+#include "units.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -65,6 +66,9 @@ void PhysicsEngine::step() {
         data.posZ[i] += data.velZ[i] * dt;
 
         data.energy[i] += data.energy_delta[i] * half_dt;
+        if (data.energy[i] < SIM_MIN_U) {
+            data.energy[i] = SIM_MIN_U; // минимальное значение
+        }
     }
 
     // Сбрасываем ускорения и дельты энергий для нового расчёта сил
@@ -88,6 +92,7 @@ void PhysicsEngine::step() {
         static_cast<int>(N)
     );
 
+    
     // ========================================================
     // Построение пространственной сетки (CPU)
     // ========================================================
@@ -113,6 +118,7 @@ void PhysicsEngine::step() {
         static_cast<int>(N),
         physics.h
     );
+    
 
     // ========================================================
     // Ожидание очереди GPU и выгрузка результатов (acc, energy_delta)
@@ -129,6 +135,9 @@ void PhysicsEngine::step() {
         data.velZ[i] += data.accZ[i] * half_dt;
 
         data.energy[i] += data.energy_delta[i] * half_dt;
+        if (data.energy[i] < SIM_MIN_U) {
+            data.energy[i] = SIM_MIN_U; // минимальное значение
+        }
     }
 
     time += dt;

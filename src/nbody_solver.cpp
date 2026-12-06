@@ -1,37 +1,39 @@
 #include "nbody_solver.h"
-#include <iostream>
+#include <stdexcept>
+#include <string>
 
-NBodySolver::NBodySolver(OpenCLManager& manager) : clManager(manager) {}
+NBodySolver::NBodySolver(OpenCLManager& clm) : clm_(clm) {}
 
 void NBodySolver::solve(
-    cl_mem d_accX, cl_mem d_accY, cl_mem d_accZ,    // буфер ускорений для накопления
-    cl_mem d_posX, cl_mem d_posY, cl_mem d_posZ,    // буфер координат
-    cl_mem d_mass,                                  // массы
-    
-    int N                                           // кол-во частиц
+    cl_mem d_accX, cl_mem d_accY, cl_mem d_accZ,    // Ускорения
+    cl_mem d_posX, cl_mem d_posY, cl_mem d_posZ,    // Координаты
+    cl_mem d_mass,                                  // Массы
+
+    int N                                           // Кол-во частиц
 ) {
-    if (N <= 0) return;
+    if (N <= 1) return; // пропускаем расчёт, если не имеет смысла
 
-    // Получаем ядро расчёта
-    cl_kernel kernel = clManager.getKernel("gravity", "calculate_forces_nbody");
-    cl_command_queue queue = clManager.getQueue();
-
+    // Получаем ядро расчёта и очередь
+    cl_kernel kernel = clm_.getKernel("gravity", "calculate_forces_nbody");
+    cl_command_queue queue = clm_.getQueue();
 
     // Заполняем аргументы ядра
     {
+        const std::string name_kernel = "calculate_forces_nbody";
         cl_uint idx = 0;
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_accX);
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_accY);
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_accZ);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_accX);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_accY);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_accZ);
 
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posX);
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posY);
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_posZ);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_posX);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_posY);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_posZ);
 
-        clSetKernelArg(kernel, idx++, sizeof(cl_mem), &d_mass);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_mass);
 
-        clSetKernelArg(kernel, idx++, sizeof(int), &N);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(int), &N);
     }
+
 
     // Подготавливаем и запускаем ядро
     const size_t LOCAL_SIZE = 128;  // тоже что и в ядре!
@@ -39,9 +41,12 @@ void NBodySolver::solve(
 
     cl_int err = clEnqueueNDRangeKernel(
         queue, kernel, 1, nullptr, &global_size, &LOCAL_SIZE, 0, nullptr, nullptr);
+
     if (err != CL_SUCCESS) {
-        throw std::runtime_error("OpenCL Error [NBodySolver clEnqueueNDRangeKernel]: " + std::to_string(err));
+        throw std::runtime_error(
+            "NBodySolver: clEnqueueNDRangeKernel failed: " + std::to_string(err)
+        );
     }
 
-    // clFinish не нужен — PhysicsEngine вызовет clFinish перед выгрузкой буфферов
+    // Не ждём завершения ядра (PhysicsEngine подождёт перед выгрузкой буферов)
 }

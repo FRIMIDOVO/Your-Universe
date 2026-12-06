@@ -5,24 +5,20 @@
 // ===========================================================================
 //  Ядро рассчёта гравитации.
 //  Оптимизированно за счёт использования быстрых инструкций видеокарты,
-//  в т.ч. векторные.
+//  в т.ч. векторных.
 // ===========================================================================
 __kernel void calculate_forces_nbody(
-    // Ускорения
-    __global float* accX,           
-    __global float* accY,
-    __global float* accZ,
+    __global float* restrict  accX,         // Ускорения  
+    __global float* restrict  accY,
+    __global float* restrict  accZ,
 
-    // Координаты
-    __global const float* posX,     
-    __global const float* posY,
-    __global const float* posZ,
+    __global const float* restrict  posX,   // Координаты
+    __global const float* restrict  posY,
+    __global const float* restrict  posZ,
 
-    // Массы
-    __global const float* mass,
+    __global const float* restrict  mass,   // Массы
 
-    // Доп инфа и параметры
-    const int   N
+    const int   N                           // Кол-во частиц
 ) {
     // Локальный буфер для кэширования позиций и масс соседей
     // .xyz — координаты, .w — масса
@@ -76,7 +72,7 @@ __kernel void calculate_forces_nbody(
     }
 
     if (active) {
-        acc *= SIM_G;   // домножаем вектор на G
+        acc *= SIM_G;       // домножаем вектор на G
         accX[i] += acc.x;
         accY[i] += acc.y;
         accZ[i] += acc.z;
