@@ -13,10 +13,9 @@ public:
 
     // Добавление частицы
     void add_particle(
-        float m,
-        float u,
         float px, float py, float pz,
         float vx, float vy, float vz,
+        float m,
         bool dm
     );
 

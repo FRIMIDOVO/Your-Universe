@@ -1,7 +1,7 @@
 #pragma once
 
 #include <filesystem>
-#include <memory>       // для std::unique_ptr
+#include <memory>
 
 #include "physics.h" 
 #include "visualizer.h"
@@ -17,37 +17,33 @@ public:
         engine(physics) {}
     ~Universe() = default;
 
-    // Переключение состояний рендера, расчёта
+    // Visualizer
     void switch_render(bool flag);
-    void switch_calculate(bool flag) { physics.calculate = flag; }
+    bool window_should_close() const { return IsWindowReady() && WindowShouldClose(); }
+    void render();
 
-    // Delta time
+    // Physics
+    void switch_calculate(bool flag) { physics.calculate = flag; }
     void set_dt(float dt) { physics.dt = dt; }
+    void set_G(float g) { physics.G = g; }
+    void set_epsilon(float eps) { physics.epsilon = eps; }
+    float get_time() const { return engine.get_time(); }
+    void clear_all() { engine.clear_all(); }
+    void engine_step() { if (physics.calculate) engine.step(); }
 
     // SPH
     void set_h(float h) { physics.h = h; engine.update_cell_size(); }
-
-    bool window_should_close() const { return IsWindowReady() && WindowShouldClose(); }
-
-    float get_time() const { return engine.get_time(); }
-
-    void clear_all() { engine.clear_all(); }
-    void engine_step() { if (physics.calculate) engine.step(); }
-    void render();
-
+    void set_stiffness(float stiff) { physics.stiffness = stiff; }
+    void set_rest_density(float rd) { physics.rest_density = rd; }
+    void set_max_density(float md) { viz.range_max = md; } 
+    void set_alpha(float alpha) { physics.alpha = alpha; }
+    void set_beta(float beta) { physics.beta = beta; }
+    void set_gamma(float gamma) { physics.gamma = gamma; }
+    
     void add_particle(
-        float m,
-        float t,
         float px, float py, float pz,
         float vx, float vy, float vz,
-        bool dm
-    );
-
-    void spawn_cluster(
-        int   b_count,  float b_mass,  float t,
-        float b_spawn_r, float b_rotation,
-        int   dm_count, float dm_mass,
-        float dm_spawn_r, float dm_rotation
+        float m, bool dm
     );
 
     // Сохранение и удаление вселенных

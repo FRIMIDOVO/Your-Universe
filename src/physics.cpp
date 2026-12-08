@@ -1,11 +1,11 @@
 #include "physics.h"
 #include "data_storage.h"
-#include "units.h"
 
 #include <algorithm>
 #include <stdexcept>
 
 #include <iostream>
+#include <cmath>
 
 // ============================================================
 // Конструктор
@@ -26,16 +26,16 @@ PhysicsEngine::PhysicsEngine(PhysicsConfig& physics)
 // Добавление частицы
 // ============================================================
 void PhysicsEngine::add_particle(
-    float m, float u,
     float px, float py, float pz,
     float vx, float vy, float vz,
+    float m,
     bool dm
 ) {
     uint8_t is_dm = dm ? 1 : 0;
     data_storage.add(
         px, py, pz,
         vx, vy, vz, 
-        m, u, is_dm
+        m, is_dm
     );
 }
 
@@ -64,18 +64,12 @@ void PhysicsEngine::step() {
         data.posX[i] += data.velX[i] * dt;
         data.posY[i] += data.velY[i] * dt;
         data.posZ[i] += data.velZ[i] * dt;
-
-        data.energy[i] += data.energy_delta[i] * half_dt;
-        if (data.energy[i] < SIM_MIN_U) {
-            data.energy[i] = SIM_MIN_U; // минимальное значение
-        }
     }
 
     // Сбрасываем ускорения и дельты энергий для нового расчёта сил
     std::fill(data.accX.begin(), data.accX.end(), 0.0f);
     std::fill(data.accY.begin(), data.accY.end(), 0.0f);
     std::fill(data.accZ.begin(), data.accZ.end(), 0.0f);
-    std::fill(data.energy_delta.begin(), data.energy_delta.end(), 0.0f);
 
     // ========================================================
     // Загрузка CPU -> GPU
@@ -89,6 +83,8 @@ void PhysicsEngine::step() {
         gpu.d_accX, gpu.d_accY, gpu.d_accZ,
         gpu.d_posX, gpu.d_posY, gpu.d_posZ,
         gpu.d_mass,
+        physics.G,
+        physics.epsilon,
         static_cast<int>(N)
     );
 
@@ -105,9 +101,10 @@ void PhysicsEngine::step() {
         gpu.d_accX, gpu.d_accY, gpu.d_accZ,
         gpu.d_posX, gpu.d_posY, gpu.d_posZ,
         gpu.d_velX, gpu.d_velY, gpu.d_velZ,
+
         gpu.d_mass, gpu.d_is_dark,
-        gpu.d_energy, gpu.d_energy_delta,
-        gpu.d_density, gpu.d_pressure, gpu.d_sound_speed,
+        gpu.d_density, gpu.d_pressure,
+
         spatial_grid.getUniqueKeys(),
         spatial_grid.getSortedIndices(),
         spatial_grid.getCellStart(),
@@ -115,8 +112,15 @@ void PhysicsEngine::step() {
         spatial_grid.getNumUniqueCells(),
         spatial_grid.getOffset(),
         spatial_grid.getInvCellSize(),
-        static_cast<int>(N),
-        physics.h
+
+        physics.h,
+        physics.stiffness,
+        physics.rest_density,
+        physics.alpha,
+        physics.beta,
+        physics.gamma,
+
+        static_cast<int>(N)
     );
     
 
@@ -133,11 +137,6 @@ void PhysicsEngine::step() {
         data.velX[i] += data.accX[i] * half_dt;
         data.velY[i] += data.accY[i] * half_dt;
         data.velZ[i] += data.accZ[i] * half_dt;
-
-        data.energy[i] += data.energy_delta[i] * half_dt;
-        if (data.energy[i] < SIM_MIN_U) {
-            data.energy[i] = SIM_MIN_U; // минимальное значение
-        }
     }
 
     time += dt;

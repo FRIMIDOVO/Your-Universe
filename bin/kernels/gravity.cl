@@ -1,14 +1,12 @@
 #define TILE_SIZE 128   // такой же как при вызове ядра!
 
-#include "units.h"
-
 // ===========================================================================
 //  Ядро рассчёта гравитации.
 //  Оптимизированно за счёт использования быстрых инструкций видеокарты,
 //  в т.ч. векторных.
 // ===========================================================================
 __kernel void calculate_forces_nbody(
-    __global float* restrict  accX,         // Ускорения  
+    __global float* restrict  accX,         // Ускорения
     __global float* restrict  accY,
     __global float* restrict  accZ,
 
@@ -17,6 +15,9 @@ __kernel void calculate_forces_nbody(
     __global const float* restrict  posZ,
 
     __global const float* restrict  mass,   // Массы
+
+    const float G,
+    const float epsilon,
 
     const int   N                           // Кол-во частиц
 ) {
@@ -55,7 +56,7 @@ __kernel void calculate_forces_nbody(
 
                 // Вектор разности координат
                 const float3 r = p_j.xyz - pos_i;
-                const float dist_sq = dot(r, r) + SIM_EPSILON * SIM_EPSILON;
+                const float dist_sq = dot(r, r) + epsilon * epsilon;
 
                 // Быстрый обратный корень (аппаратная инструкция GPU)
                 const float inv_dist = native_rsqrt(dist_sq);
@@ -72,7 +73,7 @@ __kernel void calculate_forces_nbody(
     }
 
     if (active) {
-        acc *= SIM_G;       // домножаем вектор на G
+        acc *= G;           // домножаем вектор на G
         accX[i] += acc.x;
         accY[i] += acc.y;
         accZ[i] += acc.z;

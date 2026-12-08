@@ -11,7 +11,7 @@ DataStorage::~DataStorage() {
 void DataStorage::add(
     float px, float py, float pz,
     float vx, float vy, float vz,
-    float m, float u, uint8_t dm
+    float m, uint8_t dm
 ) {
     if (current_particles_ >= max_particles_) {
         throw std::overflow_error("DataStorage: max_particles limit reached.");
@@ -31,10 +31,8 @@ void DataStorage::add(
     cpu_buffers_.accY[i] = 0.0f;
     cpu_buffers_.accZ[i] = 0.0f;
 
-    cpu_buffers_.mass[i]         = m;
-    cpu_buffers_.energy[i]       = u;
-    cpu_buffers_.energy_delta[i] = 0.0f;
-    cpu_buffers_.is_dark[i]      = dm;
+    cpu_buffers_.mass[i]    = m;
+    cpu_buffers_.is_dark[i] = dm;
 
     ++current_particles_;
 }
@@ -64,8 +62,7 @@ void DataStorage::initialize(size_t max_particles) {
     assign_vec(cpu_buffers_.velZ);
 
     assign_vec(cpu_buffers_.mass);
-    assign_vec(cpu_buffers_.energy);
-    assign_vec(cpu_buffers_.energy_delta);
+    assign_vec(cpu_buffers_.pressure);
 
     assign_vec(cpu_buffers_.is_dark);
 
@@ -87,11 +84,8 @@ void DataStorage::initialize(size_t max_particles) {
     create_buf(gpu_buffers_.d_velZ);
 
     create_buf(gpu_buffers_.d_mass);
-    create_buf(gpu_buffers_.d_energy);
-    create_buf(gpu_buffers_.d_energy_delta);
     create_buf(gpu_buffers_.d_density);
     create_buf(gpu_buffers_.d_pressure);
-    create_buf(gpu_buffers_.d_sound_speed);
     gpu_buffers_.d_is_dark = clm_.createBuffer(max_particles * sizeof(uint8_t), CL_MEM_READ_WRITE);
 }
 
@@ -121,11 +115,8 @@ void DataStorage::release_gpu() {
     clear_buf(gpu_buffers_.d_velZ);
 
     clear_buf(gpu_buffers_.d_mass);
-    clear_buf(gpu_buffers_.d_energy);
-    clear_buf(gpu_buffers_.d_energy_delta);
     clear_buf(gpu_buffers_.d_density);
     clear_buf(gpu_buffers_.d_pressure);
-    clear_buf(gpu_buffers_.d_sound_speed);
     clear_buf(gpu_buffers_.d_is_dark);
 }
 
@@ -150,8 +141,7 @@ void DataStorage::clear_cpu() {
     zero_buf(cpu_buffers_.velZ);
 
     zero_buf(cpu_buffers_.mass);
-    zero_buf(cpu_buffers_.energy);
-    zero_buf(cpu_buffers_.energy_delta);
+    zero_buf(cpu_buffers_.pressure);
     zero_buf(cpu_buffers_.is_dark);
 }
 
@@ -179,8 +169,6 @@ void DataStorage::upload_to_gpu() {
     upload(gpu_buffers_.d_velZ, cpu_buffers_.velZ);
 
     upload(gpu_buffers_.d_mass, cpu_buffers_.mass);
-    upload(gpu_buffers_.d_energy, cpu_buffers_.energy);
-    upload(gpu_buffers_.d_energy_delta, cpu_buffers_.energy_delta);
     upload(gpu_buffers_.d_is_dark, cpu_buffers_.is_dark);
 
     // Ждём завершения асинхронной записи
@@ -199,7 +187,7 @@ void DataStorage::download_from_gpu() {
     download(cpu_buffers_.accX, gpu_buffers_.d_accX);
     download(cpu_buffers_.accY, gpu_buffers_.d_accY);
     download(cpu_buffers_.accZ, gpu_buffers_.d_accZ);
-    download(cpu_buffers_.energy_delta, gpu_buffers_.d_energy_delta);
+    download(cpu_buffers_.pressure, gpu_buffers_.d_pressure);
 
     // Ждём завершения асинхронного чтения
     clm_.finish_queue();

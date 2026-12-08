@@ -8,6 +8,31 @@ import math
 from scipy.spatial.transform import Rotation as R
 
 
+import random
+import numpy as np
+def spawn_rotating_cluster(
+    u: Universe,
+    count: int,
+    mass: float,
+    radius: float,
+    omega: float,
+    dm: bool = False
+):
+    for _ in range(count):
+        r = radius * math.sqrt(random.random())
+        phi = random.uniform(0.0, 2.0 * math.pi)
+
+        x = r * math.cos(phi)
+        y = r * math.sin(phi)
+        z = random.gauss(0.0, radius * 0.02)
+
+        vx = -omega * y
+        vy = omega * x
+        vz = 0.0
+
+        u.add_particle(x, y, z, vx, vy, vz, mass, dm)
+
+
 class MainWindow(QMainWindow, Ui_MainWindow):
     def __init__(self):
         super().__init__()
@@ -25,15 +50,23 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         self.checkBox_calculate.toggled.connect(lambda flag: self.command_queue.put(("switch_calculate", flag)))
         self.checkBox_render.toggled.connect(lambda flag: self.command_queue.put(("switch_render", flag)))
 
+        # Основные физические параметры
+        self.horizontalSlider_G.valueChanged.connect(lambda val: self.command_queue.put(("set_G", val)))
         self.horizontalSlider_dt.valueChanged.connect(lambda val: self.command_queue.put(("set_dt", val)))
+        self.horizontalSlider_epsilon.valueChanged.connect(lambda val: self.command_queue.put(("set_epsilon", val)))
 
         # SPH Configs
         self.horizontalSlider_h.valueChanged.connect(lambda val: self.command_queue.put(("set_h", val)))
+        self.horizontalSlider_stiffness.valueChanged.connect(lambda val: self.command_queue.put(("set_stiffness", val)))
+        self.horizontalSlider_rest_density.valueChanged.connect(lambda val: self.command_queue.put(("set_rest_density", val)))
+        self.horizontalSlider_rest_density.valueChanged.connect(lambda val: self.command_queue.put(("set_max_density", val)))
+        self.horizontalSlider_alpha.valueChanged.connect(lambda val: self.command_queue.put(("set_alpha", val)))
+        self.horizontalSlider_beta.valueChanged.connect(lambda val: self.command_queue.put(("set_beta", val)))
+        self.horizontalSlider_gamma.valueChanged.connect(lambda val: self.command_queue.put(("set_gamma", val)))
 
         # Simulation
-        self.pushButton_spawn.clicked.connect(self.pushButton_spawn_clicked)
+        self.pushButton_spawn.clicked.connect(lambda: self.command_queue.put(("spawn_cluster", None)))
         self.pushButton_reset.clicked.connect(lambda: self.command_queue.put(("clear_all", None)))
-        self.pushButton_delete_dm.clicked.connect(lambda: self.command_queue.put(("delete_dm", None)))
 
         # Save / Load
         self.pushButton_load.clicked.connect(self.pushButton_load_clicked)
@@ -41,33 +74,6 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
         self.show()
 
-    def window_should_close(self, u: Universe):
-        if u.window_should_close():
-            self.checkBox_render.setChecked(False)
-
-
-    def update_configs(self, u: Universe):
-        """Принудительно обновляет все настройки в движке"""
-        
-        # Собираем актуальные значения из виджетов
-        current_dt_val = self.horizontalSlider_dt.value()
-        current_calc_flag = self.checkBox_calculate.isChecked()
-        current_rend_flag = self.checkBox_render.isChecked()
-        
-        # SPH
-        current_h_val = self.horizontalSlider_h.value()
-
-        # Кладем их в очередь
-        self.command_queue.put(("switch_calculate", current_calc_flag))
-        self.command_queue.put(("switch_render", current_rend_flag))
-        self.command_queue.put(("set_dt", current_dt_val))
-
-
-        self.command_queue.put(("set_h", current_h_val))
-
-        # Сразу же обрабатываем очередь
-        self.process_commands(u)
-                
     def process_commands(self, u: Universe):
         """Обрабатываем всю очередь команд"""
         while not self.command_queue.empty():
@@ -76,48 +82,98 @@ class MainWindow(QMainWindow, Ui_MainWindow):
             if hasattr(self, cmd) and callable(getattr(self, cmd)):
                 getattr(self, cmd)(u, *args)
 
+    def update_configs(self, u: Universe):
+        """Принудительно обновляет все настройки в движке"""
+        # Кладем их в очередь
+        self.command_queue.put(("switch_calculate", self.checkBox_calculate.isChecked()))
+        self.command_queue.put(("switch_render", self.checkBox_render.isChecked()))
+        self.command_queue.put(("set_dt", self.horizontalSlider_dt.value()))
+
+        self.command_queue.put(("set_h", self.horizontalSlider_h.value()))
+        self.command_queue.put(("set_G", self.horizontalSlider_G.value()))
+        self.command_queue.put(("set_epsilon", self.horizontalSlider_epsilon.value()))
+
+        self.command_queue.put(("set_stiffness", self.horizontalSlider_stiffness.value()))
+        self.command_queue.put(("set_rest_density", self.horizontalSlider_rest_density.value()))
+        self.command_queue.put(("set_alpha", self.horizontalSlider_alpha.value()))
+        self.command_queue.put(("set_beta", self.horizontalSlider_beta.value()))
+        self.command_queue.put(("set_gamma", self.horizontalSlider_gamma.value()))
+
+        # Сразу же обрабатываем очередь
+        self.process_commands(u)
+
+    def window_should_close(self, u: Universe):
+        if u.window_should_close():
+            self.checkBox_render.setChecked(False)    
+
     def switch_calculate(self, u: Universe, flag):
         u.switch_calculate(flag)
 
     def switch_render(self, u: Universe, flag):
         u.switch_render(flag)
 
-
     def set_dt(self, u: Universe, val):
         dt_min, dt_max = 0.001, 5.0
         t = (val - 1) / 4999.0
         exponent = math.log10(dt_min) + t * (math.log10(dt_max) - math.log10(dt_min))
-        u.set_dt(10 ** exponent)
-
+        u.set_dt(10 ** exponent / 10)
 
     def set_h(self, u: Universe, val):
         # Например, от 0.1 до 10.0 (val от 1 до 100)
         h = 0.1 + (val - 1) / 99.0 * 9.9
         u.set_h(h)
 
-    def pushButton_spawn_clicked(self):
-        args = (
-            self.spinBox_b_count.value(),
-            self.doubleSpinBox_b_mass.value(),
-            self.doubleSpinBox_b_temperature.value(),
-            self.spinBox_b_spawn_r.value(),
-            self.spinBox_b_omega.value() / 100,
-            self.spinBox_dm_count.value(),
-            self.doubleSpinBox_dm_mass.value(),
-            self.spinBox_dm_spawn_r.value(),
-            self.spinBox_dm_omega.value() / 100
-        )
-        self.command_queue.put(("spawn_cluster", *args))
+    # Основные физические параметры
+    def set_G(self, u: Universe, val):
+        u.set_G(val / 100.0)
 
-    def spawn_cluster(self, u: Universe, *args):
-        u.spawn_cluster(*args)
+    def set_epsilon(self, u: Universe, val):
+        u.set_epsilon(val / 1000.0)
+
+    # SPH Configs
+    def set_stiffness(self, u: Universe, val):
+        u.set_stiffness(val / 10.0)
+
+    def set_rest_density(self, u: Universe, val):
+        u.set_rest_density(val / 10.0)
+
+    def set_max_density(self, u: Universe, val):
+        u.set_max_density(val)
+
+    def set_alpha(self, u: Universe, val):
+        u.set_alpha(val / 100.0)
+
+    def set_beta(self, u: Universe, val):
+        u.set_beta(val / 100.0)
+
+    def set_gamma(self, u: Universe, val):
+        u.set_gamma(val / 100.0)
 
     def clear_all(self, u: Universe, _):
         u.clear_all()
 
-    def delete_dm(self, u: Universe, _):
-        u.delete_dm()
+    def spawn_cluster(self, u: Universe, _):
+    # Барионное вещество
+        spawn_rotating_cluster(
+            u,
+            self.spinBox_b_count.value(),
+            self.doubleSpinBox_b_mass.value(),
+            self.spinBox_b_spawn_r.value(),
+            self.spinBox_b_omega.value(),
+            False
+        )
 
+        # Тёмная материя
+        spawn_rotating_cluster(
+            u,
+            self.spinBox_dm_count.value(),
+            self.doubleSpinBox_dm_mass.value(),
+            self.spinBox_dm_spawn_r.value(),
+            self.spinBox_dm_omega.value(),
+            True
+        )
+
+    # Save / Load
     def pushButton_load_clicked(self):
         rx = self.doubleSpinBox_rot_x.value()
         ry = self.doubleSpinBox_rot_y.value()

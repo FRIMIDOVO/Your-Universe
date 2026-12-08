@@ -26,32 +26,33 @@ PYBIND11_MODULE(universe_py, m) {
         .def(py::init<>())
 
         // === Simulation ===
-        .def("engine_step", &Universe::engine_step, py::call_guard<py::gil_scoped_release>())
+        .def("engine_step", &Universe::engine_step,
+            py::call_guard<py::gil_scoped_release>())
         .def("clear_all", &Universe::clear_all)
         .def("render", &Universe::render)
+
+        .def("set_G", &Universe::set_G, py::arg("g"))
+        .def("set_epsilon", &Universe::set_epsilon, py::arg("eps"))
 
         // === Configuration ===
         .def("set_dt", &Universe::set_dt, py::arg("dt"))
         .def("switch_render", &Universe::switch_render, py::arg("flag"))
         .def("switch_calculate", &Universe::switch_calculate, py::arg("flag"))
 
-        // SPH configs
+        // === SPH configuration ===
         .def("set_h", &Universe::set_h, py::arg("h"))
+        .def("set_stiffness", &Universe::set_stiffness, py::arg("stiffness"))
+        .def("set_rest_density", &Universe::set_rest_density, py::arg("rest_density"))
+        .def("set_max_density", &Universe::set_max_density, py::arg("max_density"))
+        .def("set_alpha", &Universe::set_alpha, py::arg("alpha"))
+        .def("set_beta", &Universe::set_beta, py::arg("beta"))
+        .def("set_gamma", &Universe::set_gamma, py::arg("gamma"))
 
         // === Particles ===
-        .def("spawn_cluster", &Universe::spawn_cluster,
-            py::arg("b_count"), py::arg("b_mass"), py::arg("t"),
-            py::arg("b_spawn_r"), py::arg("b_omega"),
-            py::arg("dm_count"), py::arg("dm_mass"),
-            py::arg("dm_spawn_r"), py::arg("dm_omega")
-        )
-
         .def("add_particle", &Universe::add_particle,
-            py::arg("m"),
-            py::arg("t"),
             py::arg("px"), py::arg("py"), py::arg("pz"),
             py::arg("vx"), py::arg("vy"), py::arg("vz"),
-            py::arg("dm")
+            py::arg("m"), py::arg("dm")
         )
 
         // === State ===
@@ -61,8 +62,7 @@ PYBIND11_MODULE(universe_py, m) {
         // === Save / Load ===
         .def("save_cluster", &Universe::save_cluster,
             py::arg("save") = std::filesystem::path{},
-            py::call_guard<py::gil_scoped_release>()
-        )
+            py::call_guard<py::gil_scoped_release>())
 
         .def("load_cluster",
             [](Universe& self,
@@ -81,17 +81,28 @@ PYBIND11_MODULE(universe_py, m) {
                 if (!rot_obj.is_none()) {
                     py::array_t<float, py::array::c_style | py::array::forcecast> rot(rot_obj);
                     auto buf = rot.request();
+
                     if (buf.size != 9) {
-                        throw std::runtime_error("Matrix 'rot' must contain exactly 9 elements (3x3).");
+                        throw std::runtime_error(
+                            "Matrix 'rot' must contain exactly 9 elements (3x3).");
                     }
+
                     float* ptr = static_cast<float*>(buf.ptr);
-                    for (int i = 0; i < 3; ++i)
-                        for (int j = 0; j < 3; ++j)
+
+                    for (int i = 0; i < 3; ++i) {
+                        for (int j = 0; j < 3; ++j) {
                             c_rot[i][j] = ptr[i * 3 + j];
+                        }
+                    }
                 }
 
                 py::gil_scoped_release release;
-                self.load_cluster(save, normal, dpx, dpy, dpz, dvx, dvy, dvz, c_rot);
+                self.load_cluster(
+                    save, normal,
+                    dpx, dpy, dpz,
+                    dvx, dvy, dvz,
+                    c_rot
+                );
             },
             py::arg("save") = std::filesystem::path{},
             py::arg("normal") = false,
@@ -112,7 +123,8 @@ PYBIND11_MODULE(universe_py, m) {
                 auto dm_info = dm_density.request();
 
                 if (r_info.size != b_info.size || r_info.size != dm_info.size) {
-                    throw std::runtime_error("density_profile: array sizes must match");
+                    throw std::runtime_error(
+                        "density_profile: array sizes must match");
                 }
 
                 self.density_profile(
@@ -126,16 +138,20 @@ PYBIND11_MODULE(universe_py, m) {
 
         .def("rotation_curve",
             [](Universe& self,
-               py::array_t<float> r_b, py::array_t<float> b_tang_vel,
-               py::array_t<float> r_dm, py::array_t<float> dm_tang_vel)
+               py::array_t<float> r_b,
+               py::array_t<float> b_tang_vel,
+               py::array_t<float> r_dm,
+               py::array_t<float> dm_tang_vel)
             {
                 auto rb_info  = r_b.request();
                 auto vb_info  = b_tang_vel.request();
                 auto rdm_info = r_dm.request();
                 auto vdm_info = dm_tang_vel.request();
 
-                if (rb_info.size != vb_info.size || rdm_info.size != vdm_info.size) {
-                    throw std::runtime_error("rotation_curve: array sizes must match");
+                if (rb_info.size != vb_info.size ||
+                    rdm_info.size != vdm_info.size) {
+                    throw std::runtime_error(
+                        "rotation_curve: array sizes must match");
                 }
 
                 self.rotation_curve(

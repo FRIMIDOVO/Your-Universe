@@ -23,6 +23,9 @@ public:
         cl_mem d_posX, cl_mem d_posY, cl_mem d_posZ,    // Координаты
         cl_mem d_mass,                                  // Массы
 
+        float G,
+        float epsilon,
+
         int N                                           // Кол-во частиц
     );
 

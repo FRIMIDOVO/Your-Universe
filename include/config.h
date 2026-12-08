@@ -1,7 +1,5 @@
 #pragma once
 
-#include "units.h"
-
 
 struct VisualizerConfig {
     // Вкл/выкл рендер
@@ -12,9 +10,8 @@ struct VisualizerConfig {
     int window_height = 800;
     int target_fps = 200;
 
-    // Диапазон значений для конвертации в цвета
-    float range_min = SIM_MIN_U;
-    float range_max = (SIM_R * 100000.0f) / (SIM_MU * (SIM_GAMMA - 1));
+    float range_min = 0.0f;
+    float range_max = 10.0f;
 };
 
 struct PhysicsConfig {
@@ -24,8 +21,17 @@ struct PhysicsConfig {
     // Дельта время
     float dt = 0.005f;
 
+    // Gravity
+    float G = 1.0f;
+    float epsilon = 0.01f;
+
     // SPH
     float h = 0.1f;
+    float stiffness = 3.0f;
+    float rest_density = 1000.0f;
+    float alpha = 1.0f;
+    float beta = 2.0f;
+    float gamma = 1.6666667f;
 
     int max_particles = 500'000;
 };

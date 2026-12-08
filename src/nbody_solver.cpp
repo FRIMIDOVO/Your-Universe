@@ -9,6 +9,9 @@ void NBodySolver::solve(
     cl_mem d_posX, cl_mem d_posY, cl_mem d_posZ,    // Координаты
     cl_mem d_mass,                                  // Массы
 
+    float G,
+    float epsilon,
+
     int N                                           // Кол-во частиц
 ) {
     if (N <= 1) return; // пропускаем расчёт, если не имеет смысла
@@ -30,6 +33,9 @@ void NBodySolver::solve(
         clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_posZ);
 
         clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(cl_mem), &d_mass);
+
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(float), &G);
+        clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(float), &epsilon);
 
         clm_.setKernelArg(kernel, name_kernel, idx++, sizeof(int), &N);
     }
