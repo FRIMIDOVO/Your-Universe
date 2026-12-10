@@ -1,5 +1,8 @@
 #pragma once
-#include "opencl_manager.h"
+
+#include <Cl/cl.h>
+
+class OpenCLManager;
 
 // ===========================================================================
 //  Решатель N-Body problem на GPU ядре gravity.cl (calculate_forces_nbody).
@@ -32,7 +35,5 @@ public:
 
 private:
     OpenCLManager& clm_;
-
-    // Нужное для расчётов ядро
-    cl_kernel kernel_gravity_ = nullptr;
+    cl_kernel kernel_gravity_ = nullptr;    // ядро расчёта гравитации
 };

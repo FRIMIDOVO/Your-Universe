@@ -1,5 +1,9 @@
 #include "opencl_manager.h"
 
+#include <cstddef>
+#include <string>
+#include <stdexcept>
+
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -7,6 +11,10 @@
 void OpenCLManager::checkError(cl_int err, const std::string& msg) {
     if (err != CL_SUCCESS)
         throw std::runtime_error("OpenCL Error [" + msg + "]: " + std::to_string(err));
+}
+
+void OpenCLManager::finish_queue() {
+    checkError(clFinish(queue_), "clFinish");
 }
 
 std::string OpenCLManager::readKernelSource(const std::string& filename) const {
@@ -133,12 +141,65 @@ cl_kernel OpenCLManager::getKernel(
     return k_it->second;
 }
 
+void OpenCLManager::setKernelArg(
+    cl_kernel kernel,
+    const std::string& kernel_name,
+    cl_uint index,
+    size_t size,
+    const void* value
+) {
+    cl_int err = clSetKernelArg(kernel, index, size, value);
+    if (err != CL_SUCCESS) {
+        throw std::runtime_error(
+            "OpenCLManager: clSetKernelArg failed for kernel '" + kernel_name +
+            "' at index " + std::to_string(index) +
+            ", error: " + std::to_string(err)
+        );
+    }
+}
+
+void OpenCLManager::enqueue(
+    cl_kernel kernel,
+    const std::string& kernel_name,
+    size_t n_elements,
+    size_t local_size
+) {
+    if (!kernel)
+        throw std::runtime_error("OpenCLManager::enqueue: kernel is null.");
+    if (local_size == 0)
+        throw std::runtime_error("OpenCLManager::enqueue: local_size == 0.");
+    if (n_elements == 0)
+        return;  // нечего запускать — не ошибка
+
+    const size_t global_size =
+        ((n_elements + local_size - 1) / local_size) * local_size;
+
+    cl_int err = clEnqueueNDRangeKernel(
+        queue_, kernel, 1, nullptr, &global_size, &local_size,
+        0, nullptr, nullptr);
+
+    if (err != CL_SUCCESS) {
+        std::string msg = "OpenCLManager::enqueue";
+        if (!kernel_name.empty())
+            msg += " [" + kernel_name + "]";
+        msg += ": clEnqueueNDRangeKernel failed: " + std::to_string(err);
+        throw std::runtime_error(msg);
+    }
+}
+
 cl_mem OpenCLManager::createBuffer(size_t size, cl_mem_flags flags, void* host_ptr) {
     if (size == 0) throw std::runtime_error("OpenCL: cannot create zero-sized buffer.");
     cl_int err;
     cl_mem buffer = clCreateBuffer(context_, flags, size, host_ptr, &err);
     checkError(err, "clCreateBuffer");
     return buffer;
+}
+
+void OpenCLManager::releaseBuffer(cl_mem& buffer) {
+    if (buffer) {
+        clReleaseMemObject(buffer);
+        buffer = nullptr;
+    }
 }
 
 void OpenCLManager::writeBuffer(cl_mem buffer, const void* ptr, size_t size) {
@@ -171,21 +232,4 @@ void OpenCLManager::readBufferAsync(cl_mem buffer, void* ptr, size_t size) {
     cl_int err = clEnqueueReadBuffer(
         queue_, buffer, CL_FALSE, 0, size, ptr, 0, nullptr, nullptr);
     checkError(err, "clEnqueueReadBuffer");
-}
-
-void OpenCLManager::setKernelArg(
-    cl_kernel kernel,
-    const std::string& kernel_name,
-    cl_uint index,
-    size_t size,
-    const void* value
-) {
-    cl_int err = clSetKernelArg(kernel, index, size, value);
-    if (err != CL_SUCCESS) {
-        throw std::runtime_error(
-            "OpenCLManager: clSetKernelArg failed for kernel '" + kernel_name +
-            "' at index " + std::to_string(index) +
-            ", error: " + std::to_string(err)
-        );
-    }
 }

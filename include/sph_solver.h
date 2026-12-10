@@ -1,5 +1,8 @@
 #pragma once
-#include "opencl_manager.h"
+
+#include <CL/cl.h>
+
+class OpenCLManager;
 
 // ============================================================================
 //  Решатель SPH (баротропная модель)
@@ -45,8 +48,6 @@ public:
 
 private:
     OpenCLManager& clm_;
-
-    // Нужные для расчётов ядра
-    cl_kernel kernel_density_pressure_ = nullptr;
-    cl_kernel kernel_forces_           = nullptr;
+    cl_kernel kernel_density_pressure_ = nullptr;   // ядро расчёта плотностей и давлений
+    cl_kernel kernel_forces_           = nullptr;   // ядро расчёта гидродинамических сил
 };

@@ -213,9 +213,10 @@ __kernel void calculate_forces_sph(
     float3 pos_i = (float3)(posX[i], posY[i], posZ[i]);
     float3 vel_i = (float3)(velX[i], velY[i], velZ[i]);
 
-    // Плотность и давление частицы i
+    // Плотность, давление и скорость звука i
     float rho_i = density[i];
     float P_i = pressure[i];
+    float c_i = sound_speed(rho_i, stiffness, gamma, rest_density);
 
     // Для накопления ускорения
     float3 acc_sph = (float3)(0.0f);
@@ -281,7 +282,6 @@ __kernel void calculate_forces_sph(
                     float dv_dot_dr = dot(dv, dr);
 
                     if (dv_dot_dr < 0.0f) {
-                        float c_i = sound_speed(rho_i, stiffness, gamma, rest_density);
                         float c_j = sound_speed(rho_j, stiffness, gamma, rest_density);
                         float c_ij = 0.5f * (c_i + c_j);
                         float rho_ij = 0.5f * (rho_i + rho_j);

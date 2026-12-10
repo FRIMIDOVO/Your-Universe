@@ -7,21 +7,14 @@
 #include <stdexcept>
 
 namespace {
-
-// Освобождение OpenCL-буфера.
-void release_opencl_buffer(cl_mem& buffer) {
-    if (buffer != nullptr) {
-        clReleaseMemObject(buffer);
-        buffer = nullptr;
+    // Освобождение OpenCL-буфера.
+    void release_opencl_buffer(cl_mem& buffer) {
+        if (buffer != nullptr) {
+            clReleaseMemObject(buffer);
+            buffer = nullptr;
+        }
     }
 }
-
-} // namespace
-
-
-// ============================================================
-// CONSTRUCTOR / DESTRUCTOR
-// ============================================================
 
 SpatialGrid::SpatialGrid(OpenCLManager& clm)
     : clm_(clm) {
@@ -30,11 +23,6 @@ SpatialGrid::SpatialGrid(OpenCLManager& clm)
 SpatialGrid::~SpatialGrid() {
     release_buffers();
 }
-
-
-// ============================================================
-// CONFIGURATION
-// ============================================================
 
 void SpatialGrid::set_cell_size(float cell_size) {
     if (!std::isfinite(cell_size) || cell_size <= 0.0f) {
@@ -53,11 +41,6 @@ void SpatialGrid::set_cell_size(float cell_size) {
     }
 }
 
-
-// ============================================================
-// MEMORY MANAGEMENT
-// ============================================================
-
 void SpatialGrid::release_buffers() noexcept {
     release_opencl_buffer(d_unique_keys_);
     release_opencl_buffer(d_sorted_indices_);
@@ -75,7 +58,7 @@ void SpatialGrid::ensure_capacity(int required_particles) {
 
     // Перед освобождением старых буферов завершаем
     // операции, которые могли использовать их.
-    clFinish(clm_.getQueue());
+    clm_.finish_queue();
 
     const size_t key_bytes =
         static_cast<size_t>(required_particles) * sizeof(uint64_t);
@@ -136,11 +119,6 @@ void SpatialGrid::ensure_capacity(int required_particles) {
     cell_counts_.resize(required_particles);
 }
 
-
-// ============================================================
-// CELL KEY GENERATION
-// ============================================================
-
 uint64_t SpatialGrid::make_key(
     int64_t x,
     int64_t y,
@@ -177,11 +155,6 @@ uint64_t SpatialGrid::make_key(
          | ((uy & kAxisMask) << kBitsPerAxis)
          | ((uz & kAxisMask) << (2 * kBitsPerAxis));
 }
-
-
-// ============================================================
-// PARTICLE COLLECTION
-// ============================================================
 
 int SpatialGrid::count_baryons(
     const std::vector<uint8_t>& is_dark,
@@ -277,11 +250,6 @@ void SpatialGrid::collect_baryons(
     }
 }
 
-
-// ============================================================
-// PARTICLE SORTING
-// ============================================================
-
 void SpatialGrid::sort_particles(int baryon_count) {
     std::iota(
         order_.begin(),
@@ -294,8 +262,8 @@ void SpatialGrid::sort_particles(int baryon_count) {
     std::sort(
         order_.begin(),
         order_.begin() + baryon_count,
-        [this](uint32_t a, uint32_t b) {
-            return cell_keys_[a] < cell_keys_[b];
+        [&keys = cell_keys_](uint32_t a, uint32_t b) {
+            return keys[a] < keys[b];
         }
     );
 
@@ -308,11 +276,6 @@ void SpatialGrid::sort_particles(int baryon_count) {
             baryon_to_global_[compact_index];
     }
 }
-
-
-// ============================================================
-// CELL RANGE GENERATION
-// ============================================================
 
 void SpatialGrid::build_cell_ranges(int baryon_count) {
     num_unique_cells_ = 0;

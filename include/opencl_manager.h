@@ -2,12 +2,22 @@
 #define CL_TARGET_OPENCL_VERSION 200
 
 #include <CL/cl.h>
+
+#include <cstddef>
 #include <string>
 #include <vector>
 #include <unordered_map>
 #include <stdexcept>
 
-
+// ============================================================================
+//  Менеджер для работы с технологией OpenCL.
+//
+//  Инициализирует платформу, устройство, контекст и очередь команд.
+//  Cобирает и хранит программы и их ядра, владеет ими на всё
+//  время жизни. Предоставляет безопасные обёртки над типовыми операциями:
+//  создание/освобождение буферов, синхронная и асинхронная запись/чтение,
+//  установка аргументов ядра и b[] запуск с проверкой ошибок.
+// ============================================================================
 class OpenCLManager {
 public:
     OpenCLManager();
@@ -18,15 +28,15 @@ public:
 
     cl_context       getContext() const { return context_; }
     cl_command_queue getQueue()   const { return queue_; }
-    void finish_queue()                 { clFinish(queue_); }
+    void             finish_queue();
 
     // Управление буферами
     cl_mem createBuffer(size_t size, cl_mem_flags flags, void* host_ptr = nullptr);
+    void   releaseBuffer(cl_mem& buffer);
     void   writeBuffer(cl_mem buffer, const void* ptr, size_t size);
     void   writeBufferAsync(cl_mem buffer, const void* ptr, size_t size);
     void   readBuffer (cl_mem buffer, void* ptr, size_t size);
     void   readBufferAsync(cl_mem buffer, void* ptr, size_t size);
-
 
     cl_kernel getKernel(const std::string& pipeline, const std::string& kernel) const;
 
@@ -37,6 +47,14 @@ public:
         cl_uint index,
         size_t size,
         const void* value
+    );
+
+    // Безопасный запуск ядра
+    void enqueue(
+        cl_kernel kernel,
+        const std::string& kernel_name,
+        size_t n_elements,
+        size_t local_size
     );
 
 private:
