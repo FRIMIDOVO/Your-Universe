@@ -1,3 +1,15 @@
+// Определяем точность расчётов
+#define PRECISION   2   // по умолчанию максимальная точность
+#if PRECISION == 0
+    #define MY_SQRT(x)  native_sqrt(x)
+#elif PRECISION == 1
+    #define MY_SQRT(x)  half_sqrt(x)
+#elif PRECISION == 2
+    #define MY_SQRT(x)  sqrt(x)
+#else
+    #error "PRECISION must be  0, 1 or 2"
+#endif
+
 // ===========================================================================
 //  Вспомогательные функции
 // ===========================================================================
@@ -15,8 +27,7 @@ inline ulong make_cell_key_z(ulong key_xy, int cz, int offset) {
 }
 
 // Бинарный поиск ячейки в отсортированном массиве уникальных ключей
-inline int find_cell(__global const ulong* unique_keys, int n_uniq, ulong target
-) {
+inline int find_cell(__global const ulong* unique_keys, int n_uniq, ulong target) {
     int lo = 0;
     int hi = n_uniq - 1;
 
@@ -29,6 +40,30 @@ inline int find_cell(__global const ulong* unique_keys, int n_uniq, ulong target
         else                   return mid;
     }
     return -1;
+}
+
+// Профиль ядра
+inline float cubic_spline_W(float q) {
+    if (q < 1.0f) {
+        return 1.0f - 1.5f * q * q + 0.75f * q * q * q;
+    }
+    float t = 2.0f - q;
+    return 0.25f * t * t * t;
+}
+
+// Градиент
+inline float cubic_spline_dW_over_q(float q) {
+    if (q < 1.0f) {
+        return -3.0f + 2.25f * q;
+    }
+    float t = 2.0f - q;
+    return -0.75f * t * t / q;
+}
+
+// Расчёт скорости звука
+inline float sound_speed(float rho, float stiffness, float gamma, float rest_density) {
+    float ratio = fmax(rho / rest_density, 1e-6f);
+    return MY_SQRT(stiffness * pow(ratio, gamma - 1.0f));
 }
 
 
@@ -106,22 +141,12 @@ __kernel void calculate_density_pressure_sph(
 
                     float3 dr = pos_i - pos_j;      // вектор разности координат
                     float dist_sq = dot(dr, dr);    // квадрат расстояния
+                    
+                    if (dist_sq <= 0.0f || dist_sq >= search_radius_sq) continue;
 
-                    if (dist_sq < search_radius_sq) {
-                        float dist = sqrt(dist_sq);     // расстояние
-                        float q = dist * inv_h;         // нормированное расстояние
-
-                        // Кусочный профиль кубического сплайна
-                        float f_q;
-                        if (q < 1.0f) {
-                            f_q = 1.0f - 1.5f * q * q + 0.75f * q * q * q;
-                        } else {
-                            float t = 2.0f - q;
-                            f_q = 0.25f * t * t * t;
-                        }
-
-                        rho_i += mass_j * f_q;
-                    }
+                    float dist = MY_SQRT(dist_sq);
+                    float q = dist * inv_h;
+                    rho_i += mass_j * cubic_spline_W(q);
                 }
             }
         }
@@ -136,7 +161,7 @@ __kernel void calculate_density_pressure_sph(
 
     // Записываем результаты в выходные буферы
     density[i]  = rho_i;
-    pressure[i] = P_i;
+    pressure[i] = fmax(P_i, 0.0f);
 }
 
 
@@ -233,7 +258,7 @@ __kernel void calculate_forces_sph(
 
                     if (dist_sq <= 0.0f || dist_sq >= search_radius_sq) continue;
 
-                    float dist = sqrt(dist_sq);    // расстояние
+                    float dist = MY_SQRT(dist_sq);    // расстояние
                     float q = dist * inv_h;        // нормированное расстояние
 
                     // Скорость частицы j
@@ -246,59 +271,30 @@ __kernel void calculate_forces_sph(
                     float rho_j = density[j];
                     float P_j = pressure[j];
 
-                    // --------------------------------------------------------
                     // Градиент SPH-ядра
-                    // --------------------------------------------------------
-
-                    float df_dq_over_q;
-
-                    if (q < 1.0f) {
-                        df_dq_over_q = -3.0f + 2.25f * q;
-                    } else {
-                        float t = 2.0f - q;
-                        df_dq_over_q = -0.75f * t * t / q;
-                    }
-
-                    float3 gradW = gradW_coeff * df_dq_over_q * dr;
+                    float3 gradW = gradW_coeff * cubic_spline_dW_over_q(q) * dr;
 
                     // --------------------------------------------------------
                     // Искусственная вязкость
                     // --------------------------------------------------------
-
                     float Pi_ij = 0.0f;
-
                     float dv_dot_dr = dot(dv, dr);
 
                     if (dv_dot_dr < 0.0f) {
-                        float c_i = sqrt(
-                            stiffness * pow(rho_i / rest_density, gamma - 1.0f)
-                        );
-
-                        float c_j = sqrt(
-                            stiffness * pow(rho_j / rest_density, gamma - 1.0f)
-                        );
-
+                        float c_i = sound_speed(rho_i, stiffness, gamma, rest_density);
+                        float c_j = sound_speed(rho_j, stiffness, gamma, rest_density);
                         float c_ij = 0.5f * (c_i + c_j);
                         float rho_ij = 0.5f * (rho_i + rho_j);
+                        float mu_ij = (h * dv_dot_dr) / (dist_sq + 0.01f * h * h);
 
-                        float mu_ij =
-                            (h * dv_dot_dr) / (dist_sq + 0.01f * h * h);
-
-                        Pi_ij =
-                            (-alpha * c_ij * mu_ij
-                            + beta * mu_ij * mu_ij) / rho_ij;
+                        Pi_ij = (-alpha * c_ij * mu_ij + beta * mu_ij * mu_ij) / rho_ij;
                     }
 
                     // --------------------------------------------------------
                     // Гидродинамическое ускорение
                     // --------------------------------------------------------
-
-                    float pressure_term =
-                        P_i / (rho_i * rho_i)
-                        + P_j / (rho_j * rho_j);
-
-                    acc_sph -=
-                        m_j * (pressure_term + Pi_ij) * gradW;
+                    float pressure_term = P_i / (rho_i * rho_i) + P_j / (rho_j * rho_j);
+                    acc_sph -= m_j * (pressure_term + Pi_ij) * gradW;
                 }
             }
         }
@@ -309,4 +305,3 @@ __kernel void calculate_forces_sph(
     accY[i] += acc_sph.y;
     accZ[i] += acc_sph.z;
 }
-

@@ -46,6 +46,8 @@ public:
         float m, bool dm
     );
 
+    std::pair<size_t, size_t> get_particle_count();
+
     // Сохранение и удаление вселенных
     void save_cluster(const std::filesystem::path& save = {});
     void load_cluster(

@@ -538,7 +538,7 @@ class Ui_MainWindow(object):
         self.label_stiffness.setText(_translate("MainWindow", "SPH stiffness"))
         self.label_2.setText(_translate("MainWindow", "VIZ max density"))
         self.label_3.setText(_translate("MainWindow", "0.1"))
-        self.label_4.setText(_translate("MainWindow", "100000.0"))
+        self.label_4.setText(_translate("MainWindow", "100.0"))
         self.tabWidget.setTabText(self.tabWidget.indexOf(self.tab_configs), _translate("MainWindow", "Configs"))
         self.groupBox_particle_settings.setTitle(_translate("MainWindow", "Particle settings"))
         self.label_16.setText(_translate("MainWindow", "Spawn radius"))

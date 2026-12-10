@@ -30,6 +30,8 @@ public:
     void set_time(float t) noexcept { time = t; }
 
     size_t get_particles_count() const { return data_storage.get_current_particles(); }
+    size_t get_count_baryons() { return data_storage.get_current_baryons(); }
+    size_t get_count_dark() { return data_storage.get_current_dark(); }
 
     // Константная ссылка на данные расчёта
     const CpuBuffers& get_cpu_buffers() {

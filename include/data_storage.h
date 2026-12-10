@@ -105,6 +105,9 @@ public:
     size_t get_max_particles() const { return max_particles_; }
     size_t get_current_particles() const { return current_particles_; }
 
+    size_t get_current_baryons();
+    size_t get_current_dark();
+
 private:
     OpenCLManager& clm_;
 

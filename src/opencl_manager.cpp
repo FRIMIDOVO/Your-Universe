@@ -55,8 +55,6 @@ OpenCLManager::OpenCLManager() {
             { "calculate_density_pressure_sph",
               "calculate_forces_sph", });
 
-        loadPipeline("spatial_grid", "bin/kernels/spatial_grid.cl",
-            { "query_radius" });
     } catch (...) {
         releaseResources();
         throw;

@@ -55,6 +55,10 @@ PYBIND11_MODULE(universe_py, m) {
             py::arg("m"), py::arg("dm")
         )
 
+        .def("get_particle_count", &Universe::get_particle_count,
+            "Returns (baryon_count, dark_count)"
+        )
+
         // === State ===
         .def("get_time", &Universe::get_time)
         .def("window_should_close", &Universe::window_should_close)
@@ -114,19 +118,21 @@ PYBIND11_MODULE(universe_py, m) {
         // === Analysis ===
         .def("density_profile",
             [](Universe& self,
-               py::array_t<float> bin_r,
-               py::array_t<float> b_density,
-               py::array_t<float> dm_density)
+            py::array_t<float, py::array::c_style | py::array::forcecast> bin_r,
+            py::array_t<float, py::array::c_style | py::array::forcecast> b_density,
+            py::array_t<float, py::array::c_style | py::array::forcecast> dm_density)
             {
                 auto r_info  = bin_r.request();
                 auto b_info  = b_density.request();
                 auto dm_info = dm_density.request();
 
-                if (r_info.size != b_info.size || r_info.size != dm_info.size) {
-                    throw std::runtime_error(
-                        "density_profile: array sizes must match");
-                }
+                if (r_info.size != b_info.size || r_info.size != dm_info.size)
+                    throw std::runtime_error("density_profile: array sizes must match");
 
+                if (b_info.readonly || dm_info.readonly)
+                    throw std::runtime_error("density_profile: output arrays must be writable");
+
+                py::gil_scoped_release release;
                 self.density_profile(
                     static_cast<float*>(r_info.ptr),
                     static_cast<float*>(b_info.ptr),

@@ -48,7 +48,14 @@ void Universe::add_particle(
     );
 }
 
+std::pair<size_t, size_t> Universe::get_particle_count() {
+    std::pair<float, float> particle_count = {0, 0};
 
+    particle_count.first    = engine.get_count_baryons();
+    particle_count.second   = engine.get_count_dark();
+
+    return particle_count;
+}
 
 void Universe::save_cluster(const std::filesystem::path& save) {
     if (save.empty()) return;

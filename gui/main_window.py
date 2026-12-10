@@ -59,7 +59,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         self.horizontalSlider_h.valueChanged.connect(lambda val: self.command_queue.put(("set_h", val)))
         self.horizontalSlider_stiffness.valueChanged.connect(lambda val: self.command_queue.put(("set_stiffness", val)))
         self.horizontalSlider_rest_density.valueChanged.connect(lambda val: self.command_queue.put(("set_rest_density", val)))
-        self.horizontalSlider_rest_density.valueChanged.connect(lambda val: self.command_queue.put(("set_max_density", val)))
+        self.horizontalSlider_max_density.valueChanged.connect(lambda val: self.command_queue.put(("set_max_density", val)))
         self.horizontalSlider_alpha.valueChanged.connect(lambda val: self.command_queue.put(("set_alpha", val)))
         self.horizontalSlider_beta.valueChanged.connect(lambda val: self.command_queue.put(("set_beta", val)))
         self.horizontalSlider_gamma.valueChanged.connect(lambda val: self.command_queue.put(("set_gamma", val)))
@@ -138,7 +138,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         u.set_rest_density(val / 10.0)
 
     def set_max_density(self, u: Universe, val):
-        u.set_max_density(val)
+        u.set_max_density(val / 10.0)
 
     def set_alpha(self, u: Universe, val):
         u.set_alpha(val / 100.0)

@@ -1,14 +1,27 @@
 #define TILE_SIZE 128   // такой же как при вызове ядра!
+#define UNROLL_FACTOR 8 
+
+// Определяем точность расчётов
+#define PRECISION   2   // по умолчанию максимальная точность
+#if PRECISION == 0
+    #define MY_RSQRT(x) native_rsqrt(x)
+#elif PRECISION == 1
+    #define MY_RSQRT(x) half_rsqrt(x)
+#elif PRECISION == 2
+    #define MY_RSQRT(x) rsqrt(x)
+#else
+    #error "PRECISION must be 0, 1 or 2"
+#endif
 
 // ===========================================================================
 //  Ядро рассчёта гравитации.
 //  Оптимизированно за счёт использования быстрых инструкций видеокарты,
-//  в т.ч. векторных.
+//  тайтлитнга.
 // ===========================================================================
 __kernel void calculate_forces_nbody(
-    __global float* restrict  accX,         // Ускорения
-    __global float* restrict  accY,
-    __global float* restrict  accZ,
+    __global float* restrict        accX,   // Ускорения
+    __global float* restrict        accY,
+    __global float* restrict        accZ,
 
     __global const float* restrict  posX,   // Координаты
     __global const float* restrict  posY,
@@ -16,56 +29,47 @@ __kernel void calculate_forces_nbody(
 
     __global const float* restrict  mass,   // Массы
 
-    const float G,
-    const float epsilon,
-
+    const float G,                          // Космологическая постоянная
+    const float epsilon,                    // Сглаживание гравитации
     const int   N                           // Кол-во частиц
 ) {
-    // Локальный буфер для кэширования позиций и масс соседей
-    // .xyz — координаты, .w — масса
     __local float4 tile[TILE_SIZE];
 
-    const int i   = get_global_id(0);
-    const int tid = get_local_id(0);
+    const int  i      = get_global_id(0);
+    const int  tid    = get_local_id(0);
     const bool active = (i < N);
 
-    // Позиция текущей частицы в регистрах (выгружаем из глобальной памяти 1 раз)
-    const float3 pos_i = active ? (float3)(posX[i], posY[i], posZ[i]) : (float3)(0.0f);
+    // Один раз читаем позицию текущей частицы (или 0, если вне диапазона).
+    const float3 pos_i = active
+        ? (float3)(posX[i], posY[i], posZ[i])
+        : (float3)(0.0f);
 
     float3 acc = (float3)(0.0f);
+    const float eps2 = epsilon * epsilon;
 
-    // Проход по всем частицам блоками (тайлами)
-    for (int t = 0; t < N; t += TILE_SIZE) {
-        const int idx = t + tid;
+    // Проход по всем частицам тайлами по TILE_SIZE.
+    for (int base = 0; base < N; base += TILE_SIZE) {
+        const int idx = base + tid;
 
-        // Загружаем тайл в локальную память.
-        // Если idx >= N, пишем нулевую массу — вклад такой частицы будет 0.
-        if (idx < N) {
-            tile[tid] = (float4)(posX[idx], posY[idx], posZ[idx], mass[idx]);
-        } else {
-            tile[tid] = (float4)(0.0f);
-        }
+        // Загрузка тайла; "пустые" слоты получают массу 0 → вклад 0.
+        tile[tid] = (idx < N)
+            ? (float4)(posX[idx], posY[idx], posZ[idx], mass[idx])
+            : (float4)(0.0f);
 
         barrier(CLK_LOCAL_MEM_FENCE);
 
         if (active) {
-            // Разворачиваем цикл: GPU легче планировать инструкции
-            #pragma unroll 8
+            #pragma unroll UNROLL_FACTOR
             for (int j = 0; j < TILE_SIZE; ++j) {
                 const float4 p_j = tile[j];
 
-                // Вектор разности координат
-                const float3 r = p_j.xyz - pos_i;
-                const float dist_sq = dot(r, r) + epsilon * epsilon;
+                const float3 r      = p_j.xyz - pos_i;
+                const float  dist_sq = dot(r, r) + eps2;
 
-                // Быстрый обратный корень (аппаратная инструкция GPU)
-                const float inv_dist = native_rsqrt(dist_sq);
-                const float inv_dist_cube = inv_dist * inv_dist * inv_dist;
+                const float inv_d   = MY_RSQRT(dist_sq);
+                const float inv_d3  = inv_d * inv_d * inv_d;
 
-                const float s = p_j.w * inv_dist_cube;
-
-                // Векторное накопление ускорения
-                acc += r * s;
+                acc += r * (p_j.w * inv_d3);
             }
         }
 
@@ -73,7 +77,7 @@ __kernel void calculate_forces_nbody(
     }
 
     if (active) {
-        acc *= G;           // домножаем вектор на G
+        acc *= G;
         accX[i] += acc.x;
         accY[i] += acc.y;
         accZ[i] += acc.z;

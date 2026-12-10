@@ -8,6 +8,22 @@ DataStorage::~DataStorage() {
     release_gpu();
 }
 
+size_t DataStorage::get_current_baryons() {
+    size_t current_count = get_current_particles();
+    size_t baryons = 0;
+    std::vector<uint8_t>& is_dark = this->is_dark();
+
+    for (size_t i = 0; i < current_count; ++i) {
+        if(!is_dark[i]) ++baryons;
+    }
+
+    return baryons;
+}
+
+size_t DataStorage::get_current_dark() {
+    return get_current_particles() - get_current_baryons();
+}
+
 void DataStorage::add(
     float px, float py, float pz,
     float vx, float vy, float vz,
@@ -144,8 +160,6 @@ void DataStorage::clear_cpu() {
     zero_buf(cpu_buffers_.pressure);
     zero_buf(cpu_buffers_.is_dark);
 }
-
-
 
 void DataStorage::upload_to_gpu() {
     if (current_particles_ == 0) return;
