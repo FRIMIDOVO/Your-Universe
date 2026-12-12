@@ -78,7 +78,6 @@ void DataStorage::initialize(size_t max_particles) {
     assign_vec(cpu_buffers_.velZ);
 
     assign_vec(cpu_buffers_.mass);
-    assign_vec(cpu_buffers_.pressure);
 
     assign_vec(cpu_buffers_.is_dark);
 
@@ -157,7 +156,6 @@ void DataStorage::clear_cpu() {
     zero_buf(cpu_buffers_.velZ);
 
     zero_buf(cpu_buffers_.mass);
-    zero_buf(cpu_buffers_.pressure);
     zero_buf(cpu_buffers_.is_dark);
 }
 
@@ -201,7 +199,6 @@ void DataStorage::download_from_gpu() {
     download(cpu_buffers_.accX, gpu_buffers_.d_accX);
     download(cpu_buffers_.accY, gpu_buffers_.d_accY);
     download(cpu_buffers_.accZ, gpu_buffers_.d_accZ);
-    download(cpu_buffers_.pressure, gpu_buffers_.d_pressure);
 
     // Ждём завершения асинхронного чтения
     clm_.finish_queue();

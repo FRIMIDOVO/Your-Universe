@@ -11,10 +11,7 @@
 
 class Universe {
 public:
-    Universe() :
-        physics(),
-        viz(),
-        engine(physics) {}
+    Universe();
     ~Universe() = default;
 
     // Visualizer
@@ -35,7 +32,6 @@ public:
     void set_h(float h) { physics.h = h; engine.update_cell_size(); }
     void set_stiffness(float stiff) { physics.stiffness = stiff; }
     void set_rest_density(float rd) { physics.rest_density = rd; }
-    void set_max_density(float md) { viz.range_max = md; } 
     void set_alpha(float alpha) { physics.alpha = alpha; }
     void set_beta(float beta) { physics.beta = beta; }
     void set_gamma(float gamma) { physics.gamma = gamma; }
@@ -47,6 +43,9 @@ public:
     );
 
     std::pair<size_t, size_t> get_particle_count();
+
+    /*  
+        Временно отключаю от api.
 
     // Сохранение и удаление вселенных
     void save_cluster(const std::filesystem::path& save = {});
@@ -61,6 +60,7 @@ public:
     // Анализ данных для графиков
     void density_profile(float* bin_r, float* b_density, float* dm_density);
     void rotation_curve(float* r_b, float* b_tang_vel, float* r_dm, float* dm_tang_vel);
+    */
 
 private:
     // Конфиги

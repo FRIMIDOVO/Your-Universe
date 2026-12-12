@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 
 struct VisualizerConfig {
     // Вкл/выкл рендер
@@ -8,10 +9,9 @@ struct VisualizerConfig {
     // Параметры окна и рендеринга
     int window_width = 800;
     int window_height = 800;
-    int target_fps = 200;
+    int target_fps = 60;
 
-    float range_min = 0.0f;
-    float range_max = 10.0f;
+    std::size_t max_particles = 500'000;
 };
 
 struct PhysicsConfig {
@@ -33,5 +33,5 @@ struct PhysicsConfig {
     float beta = 2.0f;
     float gamma = 1.6666667f;
 
-    int max_particles = 500'000;
+    std::size_t max_particles = 500'000;
 };

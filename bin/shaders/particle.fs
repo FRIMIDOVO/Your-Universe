@@ -1,14 +1,21 @@
 #version 330
 
-in vec4 fragColor;
 in float fragType;
+
+// Юниформ-переменная: показ тёмной материи
+uniform int showDarkMatter;
 
 out vec4 finalColor;
 
 void main() {
-    // У тёмной материи один цвет, а барионной задаём из вне
-    if (fragType > 0.5)
-        finalColor = vec4(0.35, 0.2, 0.8, 1.0);
-    else
-        finalColor = fragColor;
+    // Определяем типа материи
+    bool is_dark = fragType > 0.5;
+
+    // Если частица - ТМ и выкл показ тм -> скип
+    if (is_dark && showDarkMatter == 0) discard;
+
+    // Цвет от типа материи
+    finalColor = is_dark
+        ? vec4(0.3, 0.4, 1.0, 1.0)
+        : vec4(1.0, 0.9, 0.5, 1.0);
 }

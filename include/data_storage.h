@@ -15,7 +15,6 @@ struct CpuBuffers {
     std::vector<float> velX, velY, velZ;
     std::vector<float> mass;
     std::vector<uint8_t> is_dark;
-    std::vector<float> pressure;
 };
 
 struct GpuBuffers {
@@ -80,7 +79,6 @@ public:
     std::vector<float>& velZ() { return cpu_buffers_.velZ; }
     std::vector<float>& mass() { return cpu_buffers_.mass; }
     std::vector<uint8_t>& is_dark() { return cpu_buffers_.is_dark; }
-    std::vector<float>& pressure() { return cpu_buffers_.pressure; }
 
     // Геттеры отдельных GPU-буферов
     cl_mem& d_accX() { return gpu_buffers_.d_accX; }

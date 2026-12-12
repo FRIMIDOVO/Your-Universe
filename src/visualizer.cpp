@@ -1,39 +1,64 @@
 #include "visualizer.h"
-#include <cstring>
+#include "Raylib/rlgl.h"
+#include "Raylib/raymath.h"
 
+extern "C" {
+    void glDrawArrays(unsigned int mode, int first, int count);
+    void glEnable(unsigned int cap);
+}
 
-void Renderer::init(size_t max_cap) {
+// ============================================================================
+//  Renderer
+// ============================================================================
+
+namespace {
+    // Пути к шейдерам
+    constexpr const char* PATH_VS = "bin/shaders/particle.vs";
+    constexpr const char* PATH_FS = "bin/shaders/particle.fs";
+
+    // Имена юниформ переменных в шейдере
+    constexpr const char* NAME_UNIFORM_MVP = "MVP";
+    constexpr const char* NAME_UNIFORM_SDM = "showDarkMatter";
+
+    // Константы OpenGL
+    constexpr unsigned int GL_POINTS_VALUE = 0x0000;
+    constexpr unsigned int GL_PROGRAM_POINT_SIZE_VALUE = 0x8642;
+}
+
+void Renderer::init(size_t max_cap)
+{
     max_particles_ = max_cap;
 
-    particle_shader_ = LoadShader("bin/shaders/particle.vs", "bin/shaders/particle.fs");
+    // Загружаем шейдер
+    particle_shader_ = LoadShader(PATH_VS, PATH_FS);
 
-    // X, Y, Z, TYPE, R, G, B, A — 8 float на частицу
-    packed_data_.resize(max_particles_ * 8);
+    // Резервируем память
+    packed_data_.resize(max_particles_ * 4);
 
-    mvp_location_       = GetShaderLocation(particle_shader_, "mvp");
-    show_dark_location_ = GetShaderLocation(particle_shader_, "showDarkMatter");
+    // Находим юниформы (глобальные шейдреные переменные)
+    mvp_location_       = GetShaderLocation(particle_shader_, NAME_UNIFORM_MVP);
+    show_dark_location_ = GetShaderLocation(particle_shader_, NAME_UNIFORM_SDM);
 
+    // Создаём инструкцию VAO
     vao_ = rlLoadVertexArray();
     rlEnableVertexArray(vao_);
 
-    vbo_ = rlLoadVertexBuffer(nullptr, max_particles_ * 8 * sizeof(float), true);
+    // Создаём пустой VBO под максимальное кол-во частиц
+    vbo_ = rlLoadVertexBuffer(nullptr, max_particles_ * 4 * sizeof(float), true);
 
-    const int stride = 8 * sizeof(float);
+    constexpr int stride = static_cast<int>(4 * sizeof(float));
+    constexpr int offset_type = static_cast<int>(3 * sizeof(float));
 
-    // Атрибут 0: pos (3 float, offset 0)
     rlEnableVertexBuffer(vbo_);
-    rlSetVertexAttribute(0, 3, RL_FLOAT, false, stride, 0);
+
+    // Атрибут 0: позиция (3 float, offset 0)
+    rlSetVertexAttribute(0, 3, RL_FLOAT, false, stride , 0);
     rlEnableVertexAttribute(0);
 
-    // Атрибут 1: type (1 float, offset 3*sizeof(float))
-    rlSetVertexAttribute(1, 1, RL_FLOAT, false, stride, 3 * sizeof(float));
+    // Атрибут 1: тип материи (1 float, offset 3*sizeof(float))
+    rlSetVertexAttribute(1, 1, RL_FLOAT, false, stride, offset_type);
     rlEnableVertexAttribute(1);
 
-    // Атрибут 2: color (4 float, offset 4*sizeof(float))
-    rlSetVertexAttribute(2, 4, RL_FLOAT, false, stride, 4 * sizeof(float));
-    rlEnableVertexAttribute(2);
-
-    rlDisableVertexBuffer();
     rlDisableVertexArray();
 }
 
@@ -54,116 +79,109 @@ void Renderer::shutdown() {
     }
 }
 
-Renderer::~Renderer() {
-    shutdown();
+void Renderer::draw(
+    const std::vector<float>& posX, const std::vector<float>& posY, const std::vector<float>& posZ,
+    const std::vector<uint8_t>& is_dark,
+    const Camera& camera,
+    bool show_dark_matter,
+    int N
+) {
+    if (N == 0) return;
+
+    // Заполняем packed_data_
+    for (int i = 0; i < N; ++i) {
+        float* p = &packed_data_[i * 4];
+
+        p[0] = posX[i];
+        p[1] = posY[i];
+        p[2] = posZ[i];
+        p[3] = static_cast<float>(is_dark[i]);
+    }
+
+    // Отправляем данные в VBO
+    rlUpdateVertexBuffer(vbo_, packed_data_.data(), N * 4 * sizeof(float), 0);
+
+    BeginMode3D(camera);
+
+    BeginShaderMode(particle_shader_);
+    rlEnableVertexArray(vao_);
+
+    // Передаём юниформ-переменные
+    int show_dark = show_dark_matter ? 1 : 0;
+    SetShaderValue(particle_shader_, show_dark_location_, &show_dark, SHADER_UNIFORM_INT);
+
+    Matrix mvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    SetShaderValueMatrix(particle_shader_, mvp_location_, mvp);
+
+    // Запускаем шейдер
+    glEnable(GL_PROGRAM_POINT_SIZE_VALUE);  // режим отрисовки точек
+    glDrawArrays(GL_POINTS_VALUE, 0, N);    // разрешаем задавать размер
+
+    rlDisableVertexArray();
+
+    EndShaderMode();
+    EndMode3D();
 }
 
-Visualizer::Visualizer(VisualizerConfig& viz_config, size_t max_particles) : viz_config_(viz_config), renderer() {
-    SetTraceLogLevel(LOG_ERROR);
+// ============================================================================
+//  Visualizer
+// ============================================================================
 
+Visualizer::Visualizer(VisualizerConfig& viz_config)
+    : viz_config_(viz_config)
+{
+    SetTraceLogLevel(LOG_ERROR);
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(viz_config_.window_width, viz_config_.window_height, "My Universe");
     SetTargetFPS(viz_config_.target_fps);
 
-    renderer.init(max_particles);
+    renderer_.init(viz_config_.max_particles);
 }
 
-
 Visualizer::~Visualizer() {
-    renderer.shutdown();
+    renderer_.shutdown();
     CloseWindow();
 }
 
 void Visualizer::draw(
     const std::vector<float>& posX, const std::vector<float>& posY, const std::vector<float>& posZ,
-    const std::vector<uint8_t>& is_dark, const std::vector<float>& range_of_values, int N
-)
-{
-    float dt = GetFrameTime();
+    const std::vector<uint8_t>& is_dark,
+    int N
+) {
+    // Переключение камеры (TAB) и видимости тёмной материи (T)
+    if (IsKeyPressed(KEY_TAB)) use_orbit_ = !use_orbit_;
+    if (IsKeyPressed(KEY_T))   show_dark_matter_ = !show_dark_matter_;
 
-    // Смена камеры
-    if (IsKeyPressed(KEY_TAB)) use_orbit = !use_orbit;
+    // Обновляем активную камеру
+    if (use_orbit_) orbit_camera_.update();
+    else            free_camera_.update();
 
-    if (IsKeyPressed(KEY_T)) show_dark_matter = !show_dark_matter;
-
-    // Апдейт активной камеры
-    if (use_orbit)  orbit_camera.update(dt);
-    else            free_camera.update(dt);
-
-    // Начинаем отрисовку
+    // Начинаем отрисовку кадра
     BeginDrawing();
-    ClearBackground(BLACK); // цвет фона
+    ClearBackground(BLACK);
 
-    // Конвертируем диапазон значений(температура, к примеру) в цвета
-    std::vector<float> colors = map_colors(viz_config_.range_min, viz_config_.range_max, range_of_values, N);
-
-    // Рисуем вид активной камеры
-    if (use_orbit) {
-        renderer.draw(posX, posY, posZ, is_dark, show_dark_matter, colors, N, orbit_camera);
+    // Рисуем от вида активной камеры
+    if (use_orbit_) {
+        renderer_.draw(posX, posY, posZ, is_dark, orbit_camera_.getCamera(), show_dark_matter_, N);
     } else {
-        renderer.draw(posX, posY, posZ, is_dark, show_dark_matter, colors, N, free_camera);
+        renderer_.draw(posX, posY, posZ, is_dark, free_camera_.getCamera(), show_dark_matter_, N);
     }
 
     // UI
     DrawFPS(10, 10);
 
-    // Заканчиваем отрисовку
+    // Заканчиваем кадр
     EndDrawing();
 }
 
-std::vector<float> Visualizer::map_colors(float range_min, float range_max, const std::vector<float>& values, int count) {
-    if (values.empty() || count <= 0) return {};
+// ============================================================================
+//  Camera
+// ============================================================================
 
-    const size_t n = std::min<size_t>(count, values.size());
-    std::vector<float> colors(n * 4);
-
-    const float range = range_max - range_min;
-    const float inv_range = (range > 1e-8f) ? (1.0f / range) : 0.0f;
-
-    // Опорные точки градиента: {позиция t, R, G, B, Alpha}
-    struct Stop { float t, r, g, b, a; };
-    constexpr Stop stops[] = {
-        { 0.00f, 0.04f, 0.08f, 0.28f, 0.25f }, // Холодный разреженный газ (тёмно-синий)
-        { 0.25f, 0.12f, 0.45f, 0.85f, 0.45f }, // Средняя плотность (насыщенный голубой)
-        { 0.55f, 0.95f, 0.65f, 0.20f, 0.70f }, // Нагрев (тёплый золотисто-янтарный)
-        { 0.80f, 1.00f, 0.35f, 0.10f, 0.88f }, // Сильное сжатие (яркий оранжево-красный)
-        { 1.00f, 1.00f, 0.96f, 0.88f, 1.00f }  // Ядро / ударная волна (раскалённый белый)
-    };
-    constexpr int num_stops = sizeof(stops) / sizeof(stops[0]);
-
-    for (size_t i = 0; i < n; ++i) {
-        float t = (inv_range > 0.0f) ? (values[i] - range_min) * inv_range : 0.5f;
-        t = std::clamp(t, 0.0f, 1.0f);
-
-        // Находим нужный сегмент между опорными точками
-        int idx = 0;
-        while (idx < num_stops - 2 && t > stops[idx + 1].t) {
-            ++idx;
-        }
-
-        const Stop& s0 = stops[idx];
-        const Stop& s1 = stops[idx + 1];
-
-        // Локальный прогресс внутри сегмента [0..1]
-        float k = (t - s0.t) / (s1.t - s0.t);
-
-        // Кубическое сглаживание (S-кривая): убирает резкие изломы на стыках цветов
-        k = k * k * (3.0f - 2.0f * k);
-
-        colors[i * 4 + 0] = s0.r + (s1.r - s0.r) * k;
-        colors[i * 4 + 1] = s0.g + (s1.g - s0.g) * k;
-        colors[i * 4 + 2] = s0.b + (s1.b - s0.b) * k;
-        colors[i * 4 + 3] = s0.a + (s1.a - s0.a) * k;
-    }
-
-    return colors;
-}
-
-
-void OrbitCamera::update(float dt) {
-    // Вращение вокруг цели (ПКМ)
+// Orbit
+void OrbitCamera::update() {
+    // Вращение вокруг цели
     if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
-        //DisableCursor();
         Vector2 delta = GetMouseDelta();
         yaw -= delta.x * mouse_sensitivity;
         pitch += delta.y * mouse_sensitivity;
@@ -171,19 +189,17 @@ void OrbitCamera::update(float dt) {
         // Ограничиваем наклон, чтобы не переворачивалась
         if (pitch > 89.0f) pitch = 89.0f;
         if (pitch < -89.0f) pitch = -89.0f;
-    } else {
-        //EnableCursor();
     }
 
-    // Приближение/Отдаление (Колесико)
+    // Приближение/Отдаление
     float wheel = GetMouseWheelMove();
     if (wheel != 0) {
         distance -= wheel * (distance * 0.1f);
-        if (distance < 1.0f) distance = 1.0f; // Не даем пролететь сквозь центр
+        if (distance < 1.0f) distance = 1.0f;
     }
 
-    // Перемещение цели (WASD)
-    float speed = distance * 0.5f * dt;
+    // Перемещение цели
+    float speed = distance * 0.5f * GetFrameTime();
 
     float yawRad = yaw * DEG2RAD;
 
@@ -201,8 +217,8 @@ void OrbitCamera::update(float dt) {
     if (IsKeyDown(KEY_LEFT_SHIFT)) target.y -= speed;
 }
 
-Camera OrbitCamera::get_camera() const {
-    // Переводим сферические координаты (yaw, pitch, distance) в декартовы (x, y, z)
+Camera OrbitCamera::getCamera() const {
+    // Переводим сферические координаты в декартовы
     float rad_yaw = yaw * DEG2RAD;
     float rad_pitch = pitch * DEG2RAD;
 
@@ -220,21 +236,19 @@ Camera OrbitCamera::get_camera() const {
     return cam;
 }
 
-void FreeCamera::update(float dt) {
-    // Вращение головы (ПКМ)
+// Free
+void FreeCamera::update() {
+    // Вращение головы
     if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
-        //DisableCursor();
         Vector2 delta = GetMouseDelta();
         yaw += delta.x * mouse_sensitivity;
         pitch -= delta.y * mouse_sensitivity;
         
         if (pitch > 89.0f) pitch = 89.0f;
         if (pitch < -89.0f) pitch = -89.0f;
-    } else {
-        //EnableCursor();
     }
 
-    // Вычисляем вектор направления (куда смотрит камера)
+    // Вычисляем вектор взгляда
     Vector3 front = {
         cosf(yaw * DEG2RAD) * cosf(pitch * DEG2RAD),
         sinf(pitch * DEG2RAD),
@@ -242,11 +256,11 @@ void FreeCamera::update(float dt) {
     };
     front = Vector3Normalize(front);
     
-    // Вектор "вправо" (перпендикулярен направлению взгляда)
+    // Вектор вправо
     Vector3 right = Vector3Normalize(Vector3CrossProduct(front, {0.0f, 1.0f, 0.0f}));
 
     // Движение (WASD + Space/Shift)
-    float velocity = speed * dt;
+    float velocity = speed * GetFrameTime();
     if (IsKeyDown(KEY_W)) position = Vector3Add(position, Vector3Scale(front, velocity));
     if (IsKeyDown(KEY_S)) position = Vector3Subtract(position, Vector3Scale(front, velocity));
     if (IsKeyDown(KEY_A)) position = Vector3Subtract(position, Vector3Scale(right, velocity));
@@ -254,7 +268,7 @@ void FreeCamera::update(float dt) {
     if (IsKeyDown(KEY_SPACE)) position.y += velocity;
     if (IsKeyDown(KEY_LEFT_SHIFT)) position.y -= velocity;
 
-    // Изменение скорости полета (Колесико)
+    // Изменение скорости полета
     float wheel = GetMouseWheelMove();
     if (wheel != 0) {
         speed += wheel * 100.0f;
@@ -262,7 +276,7 @@ void FreeCamera::update(float dt) {
     }
 }
 
-Camera FreeCamera::get_camera() const {
+Camera FreeCamera::getCamera() const {
     // Вычисляем точку, куда смотрит камера
     Vector3 front = {
         cosf(yaw * DEG2RAD) * cosf(pitch * DEG2RAD),

@@ -11,10 +11,14 @@
 #include <algorithm>
 #include <stdexcept>
 
+Universe::Universe()
+    : physics(),
+      viz(),
+      engine(physics) {}
 
 void Universe::switch_render(bool flag) {
     if (flag && visualizer == nullptr) {
-        visualizer = std::make_unique<Visualizer>(viz, physics.max_particles);
+        visualizer = std::make_unique<Visualizer>(viz);
     } else if (!flag && visualizer != nullptr) {
         visualizer = nullptr;
     }
@@ -30,7 +34,7 @@ void Universe::render() {
         
         visualizer->draw(
             frame.posX, frame.posY, frame.posZ,
-            frame.is_dark, frame.pressure,
+            frame.is_dark,
             N
         );
     }
@@ -57,6 +61,7 @@ std::pair<size_t, size_t> Universe::get_particle_count() {
     return particle_count;
 }
 
+/*
 void Universe::save_cluster(const std::filesystem::path& save) {
     if (save.empty()) return;
 
@@ -235,3 +240,4 @@ void Universe::rotation_curve(float* r_b, float* b_tang_vel, float* r_dm, float*
         data.is_dark
     );
 }
+*/

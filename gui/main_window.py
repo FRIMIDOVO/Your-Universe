@@ -1,7 +1,7 @@
 from PyQt5.QtWidgets import QApplication, QMainWindow
 from PyQt5.QtGui import QIcon
 from gui.designs.design import Ui_MainWindow
-from gui.graphic_page import GraphicPage
+# from gui.graphic_page import GraphicPage
 from bin.universe_py import Universe
 import queue
 import math
@@ -39,7 +39,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         self.setupUi(self)
 
         # Страницы графиков
-        self.graphic_page = GraphicPage(self, self.graphicsView_density, self.graphicsView_rot_curve)
+        # self.graphic_page = GraphicPage(self, self.graphicsView_density, self.graphicsView_rot_curve)
 
         self.setWindowIcon(QIcon("gui/designs/galaxy.ico"))
 
@@ -59,7 +59,6 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         self.horizontalSlider_h.valueChanged.connect(lambda val: self.command_queue.put(("set_h", val)))
         self.horizontalSlider_stiffness.valueChanged.connect(lambda val: self.command_queue.put(("set_stiffness", val)))
         self.horizontalSlider_rest_density.valueChanged.connect(lambda val: self.command_queue.put(("set_rest_density", val)))
-        self.horizontalSlider_max_density.valueChanged.connect(lambda val: self.command_queue.put(("set_max_density", val)))
         self.horizontalSlider_alpha.valueChanged.connect(lambda val: self.command_queue.put(("set_alpha", val)))
         self.horizontalSlider_beta.valueChanged.connect(lambda val: self.command_queue.put(("set_beta", val)))
         self.horizontalSlider_gamma.valueChanged.connect(lambda val: self.command_queue.put(("set_gamma", val)))
@@ -136,9 +135,6 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
     def set_rest_density(self, u: Universe, val):
         u.set_rest_density(val / 10.0)
-
-    def set_max_density(self, u: Universe, val):
-        u.set_max_density(val / 10.0)
 
     def set_alpha(self, u: Universe, val):
         u.set_alpha(val / 100.0)
