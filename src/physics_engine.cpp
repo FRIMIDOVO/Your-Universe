@@ -1,4 +1,4 @@
-#include "physics.h"
+#include "physics_engine.h"
 #include "data_storage.h"
 
 #include <algorithm>
@@ -7,9 +7,6 @@
 #include <iostream>
 #include <cmath>
 
-// ============================================================
-// Конструктор
-// ============================================================
 PhysicsEngine::PhysicsEngine(PhysicsConfig& physics)
     : physics(physics),
       opencl_manager(),
@@ -22,9 +19,6 @@ PhysicsEngine::PhysicsEngine(PhysicsConfig& physics)
     data_storage.initialize(physics.max_particles);
 }
 
-// ============================================================
-// Добавление частицы
-// ============================================================
 void PhysicsEngine::add_particle(
     float px, float py, float pz,
     float vx, float vy, float vz,
@@ -39,9 +33,6 @@ void PhysicsEngine::add_particle(
     );
 }
 
-// ============================================================
-// Основной шаг симуляции
-// ============================================================
 void PhysicsEngine::step() {
     // Получаем доступ к кадру вычислений
     CpuBuffers& data = data_storage.get_cpu_buffers();

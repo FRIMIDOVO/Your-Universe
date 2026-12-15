@@ -53,7 +53,6 @@ void DataStorage::add(
     ++current_particles_;
 }
 
-
 void DataStorage::initialize(size_t max_particles) {
     if (max_particles == 0) return;
 

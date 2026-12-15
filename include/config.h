@@ -9,7 +9,7 @@ struct VisualizerConfig {
     // Параметры окна и рендеринга
     int window_width = 800;
     int window_height = 800;
-    int target_fps = 60;
+    int target_fps = 1000;
 
     std::size_t max_particles = 500'000;
 };

@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <memory>
 
-#include "physics.h" 
+#include "physics_engine.h" 
 #include "visualizer.h"
 #include "config.h"
 #include "galaxy_saver.h"
@@ -44,23 +44,8 @@ public:
 
     std::pair<size_t, size_t> get_particle_count();
 
-    /*  
-        Временно отключаю от api.
-
-    // Сохранение и удаление вселенных
-    void save_cluster(const std::filesystem::path& save = {});
-    void load_cluster(
-        const std::filesystem::path& save = {},
-        const bool normal = false,
-        const float dpx = 0.0f, const float dpy = 0.0f, const float dpz = 0.0f,
-        const float dvx = 0.0f, const float dvy = 0.0f, const float dvz = 0.0f,
-        const float rot[3][3] = nullptr
-    );
-
-    // Анализ данных для графиков
     void density_profile(float* bin_r, float* b_density, float* dm_density);
     void rotation_curve(float* r_b, float* b_tang_vel, float* r_dm, float* dm_tang_vel);
-    */
 
 private:
     // Конфиги

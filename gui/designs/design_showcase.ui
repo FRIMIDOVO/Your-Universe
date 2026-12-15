@@ -72,37 +72,68 @@
          <number>14</number>
         </property>
         <item>
-         <widget class="QGroupBox" name="groupBox_runtime">
+         <widget class="QGroupBox" name="groupBox_simulation">
           <property name="title">
-           <string>Runtime</string>
+           <string>Simulation</string>
           </property>
-          <layout class="QHBoxLayout" name="runtimeLayout">
-           <property name="spacing">
-            <number>18</number>
-           </property>
-           <property name="leftMargin">
-            <number>12</number>
-           </property>
-           <property name="topMargin">
-            <number>10</number>
-           </property>
-           <property name="rightMargin">
-            <number>12</number>
-           </property>
-           <property name="bottomMargin">
-            <number>10</number>
-           </property>
-           <item>
-            <widget class="QCheckBox" name="checkBox_render">
-             <property name="text">
-              <string>Render</string>
+          <layout class="QGridLayout" name="gridLayout_simulation">
+           <item row="2" column="0" colspan="2">
+            <widget class="Line" name="line_2">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
              </property>
             </widget>
            </item>
-           <item>
-            <widget class="QCheckBox" name="checkBox_calculate">
+           <item row="3" column="0">
+            <widget class="QLabel" name="label">
              <property name="text">
-              <string>Calculate</string>
+              <string>DeltaTime</string>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="0">
+            <widget class="QCheckBox" name="checkBox_calculating">
+             <property name="text">
+              <string>Calculating</string>
+             </property>
+            </widget>
+           </item>
+           <item row="3" column="1">
+            <widget class="QSlider" name="horizontalSlider_delta_time">
+             <property name="maximum">
+              <number>1000</number>
+             </property>
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="1">
+            <widget class="QCheckBox" name="checkBox_rendering">
+             <property name="text">
+              <string>Rendering</string>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QLabel" name="label_world_time">
+             <property name="font">
+              <font>
+               <family>Consolas</family>
+              </font>
+             </property>
+             <property name="text">
+              <string>...</string>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignCenter</set>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="0">
+            <widget class="QLabel" name="label_8">
+             <property name="text">
+              <string>World time:</string>
              </property>
             </widget>
            </item>
@@ -112,570 +143,145 @@
         <item>
          <widget class="QGroupBox" name="groupBox_physics">
           <property name="title">
-           <string>Physics parameters</string>
+           <string>Physics</string>
           </property>
-          <layout class="QGridLayout" name="physicsLayout" columnstretch="0,0,0,0">
-           <property name="leftMargin">
-            <number>12</number>
-           </property>
-           <property name="topMargin">
-            <number>12</number>
-           </property>
-           <property name="rightMargin">
-            <number>12</number>
-           </property>
-           <property name="bottomMargin">
-            <number>12</number>
-           </property>
-           <property name="spacing">
-            <number>12</number>
-           </property>
-           <item row="3" column="2">
-            <widget class="QSlider" name="horizontalSlider_epsilon">
-             <property name="toolTip">
-              <string>Universe.set_epsilon: physical value = slider value / 1000</string>
-             </property>
-             <property name="minimum">
-              <number>1</number>
-             </property>
-             <property name="maximum">
-              <number>1000</number>
-             </property>
-             <property name="value">
-              <number>10</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="3">
-            <widget class="QLabel" name="label_max_rest_density">
-             <property name="text">
-              <string>100.0</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="6" column="3">
-            <widget class="QLabel" name="label_max_alpha">
-             <property name="text">
-              <string>2.00</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="2">
-            <widget class="QSlider" name="horizontalSlider_stiffness">
-             <property name="toolTip">
-              <string>Universe.set_stiffness: physical value = slider value / 10</string>
-             </property>
-             <property name="minimum">
-              <number>0</number>
-             </property>
-             <property name="maximum">
-              <number>1000</number>
-             </property>
-             <property name="value">
-              <number>30</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="2">
-            <widget class="QSlider" name="horizontalSlider_dt">
-             <property name="minimum">
-              <number>1</number>
-             </property>
-             <property name="maximum">
-              <number>5000</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="1">
-            <widget class="QLabel" name="label_13">
-             <property name="text">
-              <string>0.1</string>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="3">
-            <widget class="QLabel" name="label_9">
-             <property name="text">
-              <string>5.000</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="3">
-            <widget class="QLabel" name="label_max_epsilon">
-             <property name="text">
-              <string>1.000</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="1">
-            <widget class="QLabel" name="label_min_rest_density">
-             <property name="text">
-              <string>0.1</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
+          <layout class="QGridLayout" name="gridLayout_2">
            <item row="0" column="0">
-            <widget class="QLabel" name="label">
-             <property name="toolTip">
-              <string>Affects the time step in calculations</string>
-             </property>
-             <property name="toolTipDuration">
-              <number>-1</number>
-             </property>
+            <widget class="QLabel" name="label_1">
              <property name="text">
-              <string>Delta time</string>
+              <string>Gravity:</string>
              </property>
             </widget>
            </item>
            <item row="7" column="1">
-            <widget class="QLabel" name="label_min_beta">
-             <property name="text">
-              <string>0.00</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="3">
-            <widget class="QLabel" name="label_15">
-             <property name="text">
-              <string>10</string>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="0">
-            <widget class="QLabel" name="label_G">
-             <property name="text">
-              <string>Gravitational constant (G)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="7" column="2">
-            <widget class="QSlider" name="horizontalSlider_beta">
-             <property name="toolTip">
-              <string>Universe.set_beta: physical value = slider value / 100</string>
-             </property>
-             <property name="minimum">
-              <number>0</number>
-             </property>
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_beta">
              <property name="maximum">
-              <number>400</number>
+              <double>4.000000000000000</double>
+             </property>
+             <property name="singleStep">
+              <double>0.100000000000000</double>
              </property>
              <property name="value">
-              <number>200</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
+              <double>1.600000000000000</double>
              </property>
             </widget>
            </item>
-           <item row="6" column="2">
-            <widget class="QSlider" name="horizontalSlider_alpha">
-             <property name="toolTip">
-              <string>Universe.set_alpha: physical value = slider value / 100</string>
-             </property>
-             <property name="minimum">
-              <number>0</number>
-             </property>
+           <item row="1" column="1">
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_epsilon">
              <property name="maximum">
-              <number>200</number>
+              <double>10.000000000000000</double>
+             </property>
+             <property name="singleStep">
+              <double>0.010000000000000</double>
              </property>
              <property name="value">
-              <number>100</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="0">
-            <widget class="QLabel" name="label_stiffness">
-             <property name="text">
-              <string>SPH stiffness</string>
-             </property>
-            </widget>
-           </item>
-           <item row="7" column="3">
-            <widget class="QLabel" name="label_max_beta">
-             <property name="text">
-              <string>4.00</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="1">
-            <widget class="QLabel" name="label_min_G">
-             <property name="text">
-              <string>0.00</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="0">
-            <widget class="QLabel" name="label_rest_density">
-             <property name="text">
-              <string>SPH rest density</string>
+              <double>0.010000000000000</double>
              </property>
             </widget>
            </item>
            <item row="4" column="1">
-            <widget class="QLabel" name="label_min_stiffness">
-             <property name="text">
-              <string>0.0</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="8" column="3">
-            <widget class="QLabel" name="label_max_gamma">
-             <property name="text">
-              <string>2.50</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="6" column="1">
-            <widget class="QLabel" name="label_min_alpha">
-             <property name="text">
-              <string>0.00</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="0">
-            <widget class="QLabel" name="label_epsilon">
-             <property name="text">
-              <string>Gravitational softening (epsilon)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="8" column="0">
-            <widget class="QLabel" name="label_gamma">
-             <property name="text">
-              <string>Equation of state (gamma)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="6" column="0">
-            <widget class="QLabel" name="label_alpha">
-             <property name="text">
-              <string>Artificial viscosity (alpha)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="8" column="2">
-            <widget class="QSlider" name="horizontalSlider_gamma">
-             <property name="toolTip">
-              <string>Universe.set_gamma: physical value = slider value / 100</string>
-             </property>
-             <property name="minimum">
-              <number>100</number>
-             </property>
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_stiffness">
              <property name="maximum">
-              <number>250</number>
+              <double>50.000000000000000</double>
+             </property>
+             <property name="singleStep">
+              <double>1.000000000000000</double>
              </property>
              <property name="value">
-              <number>167</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="3">
-            <widget class="QLabel" name="label_max_G">
-             <property name="text">
-              <string>10.00</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="2">
-            <widget class="QSlider" name="horizontalSlider_rest_density">
-             <property name="toolTip">
-              <string>Universe.set_rest_density: physical value = slider value / 10</string>
-             </property>
-             <property name="minimum">
-              <number>1</number>
-             </property>
-             <property name="maximum">
-              <number>1000</number>
-             </property>
-             <property name="value">
-              <number>10</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="1">
-            <widget class="QLabel" name="label_min_epsilon">
-             <property name="text">
-              <string>0.001</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="8" column="1">
-            <widget class="QLabel" name="label_min_gamma">
-             <property name="text">
-              <string>1.00</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="label_8">
-             <property name="text">
-              <string>0.001</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignCenter</set>
-             </property>
-            </widget>
-           </item>
-           <item row="7" column="0">
-            <widget class="QLabel" name="label_beta">
-             <property name="text">
-              <string>Artificial viscosity (beta)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="2">
-            <widget class="QSlider" name="horizontalSlider_h">
-             <property name="minimum">
-              <number>1</number>
-             </property>
-             <property name="maximum">
-              <number>50</number>
-             </property>
-             <property name="value">
-              <number>5</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="2">
-            <widget class="QSlider" name="horizontalSlider_G">
-             <property name="toolTip">
-              <string>Universe.set_G: physical value = slider value / 100</string>
-             </property>
-             <property name="minimum">
-              <number>0</number>
-             </property>
-             <property name="maximum">
-              <number>1000</number>
-             </property>
-             <property name="value">
-              <number>100</number>
-             </property>
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="tickPosition">
-              <enum>QSlider::NoTicks</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="3">
-            <widget class="QLabel" name="label_max_stiffness">
-             <property name="text">
-              <string>100.0</string>
-             </property>
-             <property name="alignment">
-              <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
+              <double>1.000000000000000</double>
              </property>
             </widget>
            </item>
            <item row="1" column="0">
-            <widget class="QLabel" name="label_sph_h">
-             <property name="toolTip">
-              <string>Neighbor search radius for pressure calculations</string>
-             </property>
+            <widget class="QLabel" name="label_2">
              <property name="text">
-              <string>Smoothing radius (h)</string>
+              <string>Gravity softening:</string>
              </property>
             </widget>
            </item>
-          </layout>
-         </widget>
-        </item>
-        <item>
-         <spacer name="verticalSpacer">
-          <property name="orientation">
-           <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeType">
-           <enum>QSizePolicy::Expanding</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>40</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-       </layout>
-      </widget>
-      <widget class="QWidget" name="tab_simulation">
-       <attribute name="title">
-        <string>Simulation</string>
-       </attribute>
-       <layout class="QVBoxLayout" name="gridLayout_2">
-        <property name="spacing">
-         <number>12</number>
-        </property>
-        <property name="leftMargin">
-         <number>14</number>
-        </property>
-        <property name="topMargin">
-         <number>14</number>
-        </property>
-        <property name="rightMargin">
-         <number>14</number>
-        </property>
-        <property name="bottomMargin">
-         <number>14</number>
-        </property>
-        <item>
-         <widget class="QGroupBox" name="groupBox_particle_settings">
-          <property name="title">
-           <string>Particle settings</string>
-          </property>
-          <layout class="QGridLayout" name="particleSettingsLayout" columnstretch="0,0,0,0,0">
-           <property name="leftMargin">
-            <number>12</number>
-           </property>
-           <property name="topMargin">
-            <number>12</number>
-           </property>
-           <property name="rightMargin">
-            <number>12</number>
-           </property>
-           <property name="bottomMargin">
-            <number>12</number>
-           </property>
-           <property name="spacing">
-            <number>12</number>
-           </property>
+           <item row="6" column="0">
+            <widget class="QLabel" name="label_5">
+             <property name="text">
+              <string>Alpha</string>
+             </property>
+            </widget>
+           </item>
+           <item row="7" column="0">
+            <widget class="QLabel" name="label_6">
+             <property name="text">
+              <string>Beta</string>
+             </property>
+            </widget>
+           </item>
+           <item row="8" column="0">
+            <widget class="QLabel" name="label_7">
+             <property name="text">
+              <string>Gamma</string>
+             </property>
+            </widget>
+           </item>
            <item row="3" column="1">
-            <widget class="QLabel" name="label_16">
-             <property name="text">
-              <string>Spawn radius</string>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="2">
-            <widget class="QLabel" name="label_19">
-             <property name="text">
-              <string>Baryons</string>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="2">
-            <widget class="QSpinBox" name="spinBox_b_count">
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_h">
              <property name="maximum">
-              <number>1000000</number>
+              <double>10.000000000000000</double>
              </property>
              <property name="singleStep">
-              <number>500</number>
+              <double>0.100000000000000</double>
              </property>
              <property name="value">
-              <number>10000</number>
+              <double>1.000000000000000</double>
              </property>
             </widget>
            </item>
-           <item row="3" column="3">
-            <widget class="QSpinBox" name="spinBox_dm_spawn_r">
-             <property name="minimum">
-              <number>1</number>
-             </property>
+           <item row="6" column="1">
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_alpha">
              <property name="maximum">
-              <number>100</number>
+              <double>2.000000000000000</double>
+             </property>
+             <property name="singleStep">
+              <double>0.100000000000000</double>
              </property>
              <property name="value">
-              <number>25</number>
+              <double>0.800000000000000</double>
              </property>
             </widget>
            </item>
-           <item row="4" column="1">
-            <widget class="QLabel" name="label_17">
-             <property name="text">
-              <string>Omega (rotation speed)</string>
+           <item row="8" column="1">
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_gamma">
+             <property name="maximum">
+              <double>2.000000000000000</double>
              </property>
-            </widget>
-           </item>
-           <item row="2" column="2">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_b_mass">
-             <property name="minimum">
+             <property name="singleStep">
               <double>0.010000000000000</double>
              </property>
+             <property name="value">
+              <double>1.670000000000000</double>
+             </property>
+            </widget>
+           </item>
+           <item row="4" column="0">
+            <widget class="QLabel" name="label_3">
+             <property name="text">
+              <string>Stiffness:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="0" colspan="2">
+            <widget class="Line" name="line">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+            </widget>
+           </item>
+           <item row="5" column="0">
+            <widget class="QLabel" name="label_4">
+             <property name="text">
+              <string>Density rest:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_gravity">
              <property name="maximum">
               <double>100.000000000000000</double>
              </property>
@@ -687,405 +293,23 @@
              </property>
             </widget>
            </item>
-           <item row="3" column="2">
-            <widget class="QSpinBox" name="spinBox_b_spawn_r">
-             <property name="minimum">
-              <number>1</number>
-             </property>
+           <item row="5" column="1">
+            <widget class="QDoubleSpinBox" name="doubleSpinBox_rest_density">
              <property name="maximum">
-              <number>100</number>
-             </property>
-             <property name="value">
-              <number>25</number>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="1">
-            <widget class="QLabel" name="label_12">
-             <property name="text">
-              <string>Mass</string>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="2">
-            <widget class="QSpinBox" name="spinBox_b_omega">
-             <property name="minimum">
-              <number>0</number>
-             </property>
-             <property name="value">
-              <number>99</number>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="3">
-            <widget class="QLabel" name="label_20">
-             <property name="text">
-              <string>Dark matter</string>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="0">
-            <spacer name="horizontalSpacer_2">
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="sizeType">
-              <enum>QSizePolicy::Preferred</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-           <item row="1" column="1">
-            <widget class="QLabel" name="label_10">
-             <property name="text">
-              <string>Count</string>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="3">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_dm_mass">
-             <property name="minimum">
-              <double>0.010000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>100.000000000000000</double>
+              <double>10.000000000000000</double>
              </property>
              <property name="singleStep">
               <double>0.100000000000000</double>
              </property>
              <property name="value">
-              <double>2.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="3">
-            <widget class="QSpinBox" name="spinBox_dm_omega">
-             <property name="minimum">
-              <number>0</number>
-             </property>
-             <property name="value">
-              <number>99</number>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="3">
-            <widget class="QSpinBox" name="spinBox_dm_count">
-             <property name="maximum">
-              <number>1000000</number>
-             </property>
-             <property name="singleStep">
-              <number>500</number>
-             </property>
-             <property name="value">
-              <number>20000</number>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="4">
-            <spacer name="horizontalSpacer">
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="sizeType">
-              <enum>QSizePolicy::Preferred</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-          </layout>
-         </widget>
-        </item>
-        <item>
-         <layout class="QHBoxLayout" name="simulationActionsLayout">
-          <property name="spacing">
-           <number>10</number>
-          </property>
-          <property name="leftMargin">
-           <number>0</number>
-          </property>
-          <property name="topMargin">
-           <number>4</number>
-          </property>
-          <property name="rightMargin">
-           <number>0</number>
-          </property>
-          <property name="bottomMargin">
-           <number>0</number>
-          </property>
-          <item>
-           <widget class="QPushButton" name="pushButton_spawn">
-            <property name="text">
-             <string>Spawn</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="pushButton_reset">
-            <property name="text">
-             <string>Delete ALL</string>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </item>
-        <item>
-         <spacer name="verticalSpacer_3">
-          <property name="orientation">
-           <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeType">
-           <enum>QSizePolicy::Expanding</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>40</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-       </layout>
-      </widget>
-      <widget class="QWidget" name="tab_snapshot">
-       <attribute name="title">
-        <string>Snapshot</string>
-       </attribute>
-       <layout class="QVBoxLayout" name="snapshotLayout">
-        <property name="spacing">
-         <number>12</number>
-        </property>
-        <property name="leftMargin">
-         <number>14</number>
-        </property>
-        <property name="topMargin">
-         <number>14</number>
-        </property>
-        <property name="rightMargin">
-         <number>14</number>
-        </property>
-        <property name="bottomMargin">
-         <number>14</number>
-        </property>
-        <item>
-         <widget class="QGroupBox" name="groupBox_save_load">
-          <property name="title">
-           <string>Save / Load cluster</string>
-          </property>
-          <layout class="QGridLayout" name="gridLayout_save_load" columnstretch="0,0,0">
-           <property name="leftMargin">
-            <number>12</number>
-           </property>
-           <property name="topMargin">
-            <number>12</number>
-           </property>
-           <property name="rightMargin">
-            <number>12</number>
-           </property>
-           <property name="bottomMargin">
-            <number>12</number>
-           </property>
-           <property name="spacing">
-            <number>10</number>
-           </property>
-           <item row="1" column="0" colspan="3">
-            <widget class="QCheckBox" name="checkBox_normal">
-             <property name="text">
-              <string>Normalize</string>
-             </property>
-             <property name="checked">
-              <bool>false</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="1">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_dvy">
-             <property name="decimals">
-              <number>3</number>
-             </property>
-             <property name="minimum">
-              <double>-1000000.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>1000000.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="7" column="0">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_rot_x">
-             <property name="decimals">
-              <number>2</number>
-             </property>
-             <property name="minimum">
-              <double>-360.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>360.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="9" column="0" colspan="3">
-            <widget class="QLabel" name="label_status">
-             <property name="text">
-              <string/>
-             </property>
-             <property name="wordWrap">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="0" colspan="3">
-            <widget class="QLabel" name="label_dp">
-             <property name="text">
-              <string>Position offset (dp)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="8" column="2">
-            <widget class="QPushButton" name="pushButton_save">
-             <property name="text">
-              <string>Save</string>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="0" colspan="3">
-            <widget class="QLabel" name="label_dv">
-             <property name="text">
-              <string>Velocity offset (dv)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="6" column="0" colspan="3">
-            <widget class="QLabel" name="label_rot">
-             <property name="text">
-              <string>Euler angles (deg)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="0">
-            <widget class="QLabel" name="label_save_dir">
-             <property name="text">
-              <string>Directory</string>
+              <double>0.000000000000000</double>
              </property>
             </widget>
            </item>
            <item row="3" column="0">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_dpx">
-             <property name="decimals">
-              <number>3</number>
-             </property>
-             <property name="minimum">
-              <double>-1000000.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>1000000.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="2">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_dvz">
-             <property name="decimals">
-              <number>3</number>
-             </property>
-             <property name="minimum">
-              <double>-1000000.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>1000000.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="7" column="1">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_rot_y">
-             <property name="decimals">
-              <number>2</number>
-             </property>
-             <property name="minimum">
-              <double>-360.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>360.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="7" column="2">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_rot_z">
-             <property name="decimals">
-              <number>2</number>
-             </property>
-             <property name="minimum">
-              <double>-360.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>360.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="1">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_dpy">
-             <property name="decimals">
-              <number>3</number>
-             </property>
-             <property name="minimum">
-              <double>-1000000.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>1000000.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="1" colspan="2">
-            <widget class="QLineEdit" name="lineEdit_save_dir">
-             <property name="inputMask">
-              <string/>
-             </property>
+            <widget class="QLabel" name="label_0">
              <property name="text">
-              <string/>
-             </property>
-             <property name="placeholderText">
-              <string>saves/my_first_galaxy</string>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="2">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_dpz">
-             <property name="decimals">
-              <number>3</number>
-             </property>
-             <property name="minimum">
-              <double>-1000000.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>1000000.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="0">
-            <widget class="QDoubleSpinBox" name="doubleSpinBox_dvx">
-             <property name="decimals">
-              <number>3</number>
-             </property>
-             <property name="minimum">
-              <double>-1000000.000000000000000</double>
-             </property>
-             <property name="maximum">
-              <double>1000000.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="8" column="0" colspan="2">
-            <widget class="QPushButton" name="pushButton_load">
-             <property name="text">
-              <string>Load</string>
+              <string>Hydrodynamic softening:</string>
              </property>
             </widget>
            </item>
@@ -1093,12 +317,9 @@
          </widget>
         </item>
         <item>
-         <spacer name="verticalSpacer_snapshot">
+         <spacer name="verticalSpacer">
           <property name="orientation">
            <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeType">
-           <enum>QSizePolicy::Expanding</enum>
           </property>
           <property name="sizeHint" stdset="0">
            <size>

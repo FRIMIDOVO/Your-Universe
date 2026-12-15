@@ -53,7 +53,7 @@ public:
     DataStorage& operator=(const DataStorage&) = delete;
 
     // Инициализация
-    void initialize(size_t max_particles);  // создаёт буферы под максимальное кол-во частиц\
+    void initialize(size_t max_particles);  // создаёт буферы под максимальное кол-во частиц
     
     void clear();
 
@@ -111,7 +111,6 @@ private:
 
     CpuBuffers cpu_buffers_;
     GpuBuffers gpu_buffers_;
-
 
     size_t max_particles_ = 0;
     size_t current_particles_ = 0;

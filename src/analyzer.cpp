@@ -1,9 +1,10 @@
 #include "analyzer.h"
 #include <cmath>
+#include <algorithm>
 
 namespace Analyzer
 {
-
+    
 void prepare_data(
     const std::vector<float>& posX, const std::vector<float>& posY, const std::vector<float>& posZ,
     const std::vector<float>& velX, const std::vector<float>& velY, const std::vector<float>& velZ,
@@ -13,11 +14,16 @@ void prepare_data(
     int N = static_cast<int>(posX.size());
     if (N == 0) return;
 
-    // Итеративный поиск центра (Только барионы)
+    // Защита от NaN/inf в позициях
+    for (int i = 0; i < N; ++i) {
+        if (!std::isfinite(posX[i]) || !std::isfinite(posY[i]) || !std::isfinite(posZ[i]))
+            return;
+    }
+
+    // Итеративный поиск центра (только барионы)
     float cx = 0, cy = 0, cz = 0;
     float total_m = 0;
 
-    // Начальное приближение — центр масс всех барионов
     for (int i = 0; i < N; ++i) {
         if (is_dark[i]) continue;
         float m = mass[i];
@@ -27,10 +33,7 @@ void prepare_data(
     if (total_m > 0) { cx /= total_m; cy /= total_m; cz /= total_m; }
     else return;
 
-    // Итеративное сжатие
-    float R = 0.0f;
-    // Начальный радиус: расстояние до 50-го перцентиля
-    // (Для простоты возьмем расстояние до самой дальней частицы и умножим на 0.5)
+    // Начальный радиус (от начального центра)
     float max_dist_sq = 0.0f;
     for (int i = 0; i < N; ++i) {
         if (is_dark[i]) continue;
@@ -38,7 +41,7 @@ void prepare_data(
         float d_sq = dx*dx + dy*dy + dz*dz;
         if (d_sq > max_dist_sq) max_dist_sq = d_sq;
     }
-    R = std::sqrt(max_dist_sq) * 0.5f;
+    float R = std::sqrt(max_dist_sq) * 0.5f;
     float r_min = R * 0.02f;
 
     for (int iter = 0; iter < 80; ++iter) {
@@ -54,8 +57,8 @@ void prepare_data(
                 new_cx += posX[i] * m; new_cy += posY[i] * m; new_cz += posZ[i] * m;
             }
         }
-        
-        if (sum_m < 10.0f) break; // Если частиц мало, останавливаемся
+
+        if (sum_m < 1e-3f * total_m) break;   // относительный порог
 
         new_cx /= sum_m; new_cy /= sum_m; new_cz /= sum_m;
 
@@ -68,14 +71,18 @@ void prepare_data(
 
     posDX = cx; posDY = cy; posDZ = cz;
 
-    // Скорость центра
-    // Берем скорость частиц в небольшом радиусе от центра
-    float v_cx = 0, v_cy = 0, v_cz = 0, v_sum_m = 0;
-    
-    // Для начала найдем радиус 30-го перцентиля (приблизительно)
-    // Но проще просто взять фиксированный радиус, например 10% от максимального
-    float v_radius = std::sqrt(max_dist_sq) * 0.1f; 
+    // Радиус от финального центра
+    float max_dist_sq_final = 0.0f;
+    for (int i = 0; i < N; ++i) {
+        if (is_dark[i]) continue;
+        float dx = posX[i] - cx; float dy = posY[i] - cy; float dz = posZ[i] - cz;
+        float d_sq = dx*dx + dy*dy + dz*dz;
+        if (d_sq > max_dist_sq_final) max_dist_sq_final = d_sq;
+    }
+    float v_radius = std::sqrt(max_dist_sq_final) * 0.1f;
 
+    // Скорость центра
+    float v_cx = 0, v_cy = 0, v_cz = 0, v_sum_m = 0;
     for (int i = 0; i < N; ++i) {
         if (is_dark[i]) continue;
         float dx = posX[i] - posDX; float dy = posY[i] - posDY; float dz = posZ[i] - posDZ;
@@ -92,7 +99,7 @@ void prepare_data(
         velDX = 0; velDY = 0; velDZ = 0;
     }
 
-    // Момент импулься (Ось вращения)
+    // Момент импульса (ось вращения)
     float Lx = 0, Ly = 0, Lz = 0;
     for (int i = 0; i < N; ++i) {
         if (is_dark[i]) continue;
@@ -118,10 +125,11 @@ void prepare_data(
         Lx = 0.0f; Ly = 0.0f; Lz = 1.0f;
     }
 
-    // Матрица поворота
+    // Матрица поворота: выбираем u по наименьшей компоненте L
     float ux = 0.0f, uy = 0.0f, uz = 0.0f;
-    if (std::abs(Lx) < 0.9f) ux = 1.0f;
-    else uy = 1.0f;
+    if (std::abs(Lx) <= std::abs(Ly) && std::abs(Lx) <= std::abs(Lz)) ux = 1.0f;
+    else if (std::abs(Ly) <= std::abs(Lz)) uy = 1.0f;
+    else uz = 1.0f;
 
     float nx = Ly * uz - Lz * uy;
     float ny = Lz * ux - Lx * uz;
@@ -144,12 +152,9 @@ void density_profile(
     const std::vector<float>& mass, const std::vector<std::uint8_t>& is_dark
 )
 {
-    int NUM_BINS = 100;
-
     int N = static_cast<int>(posX.size());
     if (N == 0 || NUM_BINS <= 0) return;
 
-    // Находим максимальный радиус (с учетом поворота и смещения)
     float max_r_sq = 0.0f;
     for (int i = 0; i < N; ++i) {
         float x = posX[i] - posDX;
@@ -160,21 +165,19 @@ void density_profile(
         float ry = rot[1][0]*x + rot[1][1]*y + rot[1][2]*z;
         float rz = rot[2][0]*x + rot[2][1]*y + rot[2][2]*z;
 
-        float r_sq = rx*rx + ry*ry + rz*rz; 
+        float r_sq = rx*rx + ry*ry + rz*rz;
         if (r_sq > max_r_sq) max_r_sq = r_sq;
     }
-    
+
     float max_r = std::sqrt(max_r_sq);
     if (max_r <= 1e-5f) return;
 
-    // Логарифмический шаг
-    float r_min = max_r * 1e-3f; 
+    float r_min = max_r * 1e-3f;
     float log_step = std::log(max_r / r_min) / NUM_BINS;
 
     std::vector<float> mass_b(NUM_BINS, 0.0f);
     std::vector<float> mass_dm(NUM_BINS, 0.0f);
 
-    // Раскладываем массу по бинам
     for (int i = 0; i < N; ++i) {
         float x = posX[i] - posDX;
         float y = posY[i] - posDY;
@@ -185,43 +188,41 @@ void density_profile(
         float rz = rot[2][0]*x + rot[2][1]*y + rot[2][2]*z;
 
         float r = std::sqrt(rx*rx + ry*ry + rz*rz);
-        
-        // Если частица ближе r_min, кидаем в первый бин
         if (r < r_min) r = r_min;
 
-        // Вычисляем логарифмический индекс бина
         float idx_f = std::log(r / r_min) / log_step;
         int idx = static_cast<int>(idx_f);
 
-        // Ограничители
         if (idx < 0) idx = 0;
         if (idx >= NUM_BINS) idx = NUM_BINS - 1;
 
-        float frac = idx_f - idx;
-        if (idx + 1 >= NUM_BINS) { frac = 0.0f; idx = NUM_BINS - 1; }
-
         float m = mass[i];
-        if (is_dark[i]) {
-            mass_dm[idx]     += m * (1.0f - frac);
-            mass_dm[idx + 1] += m * frac;
+
+        if (idx + 1 >= NUM_BINS) {
+            if (is_dark[i]) mass_dm[idx] += m;
+            else            mass_b[idx]  += m;
         } else {
-            mass_b[idx]     += m * (1.0f - frac);
-            mass_b[idx + 1] += m * frac;
+            float frac = idx_f - idx;
+            if (is_dark[i]) {
+                mass_dm[idx]     += m * (1.0f - frac);
+                mass_dm[idx + 1] += m * frac;
+            } else {
+                mass_b[idx]     += m * (1.0f - frac);
+                mass_b[idx + 1] += m * frac;
+            }
         }
     }
 
-    // Переводим массу в плотность (с учетом логарифмических объемов)
     for (int i = 0; i < NUM_BINS; ++i) {
-        float r_in = r_min * std::exp(i * log_step);
+        float r_in  = r_min * std::exp(i * log_step);
         float r_out = r_min * std::exp((i + 1) * log_step);
-        
-        float volume = (4.0f / 3.0f) * 3.14159265f * (r_out*r_out*r_out - r_in*r_in*r_in);
-        
-        b_density[i] = (volume > 1e-9f) ? mass_b[i] / volume : 0.0f;
+
+        float volume = (4.0f / 3.0f) * PI_F * (r_out*r_out*r_out - r_in*r_in*r_in);
+
+        b_density[i]  = (volume > 1e-9f) ? mass_b[i]  / volume : 0.0f;
         dm_density[i] = (volume > 1e-9f) ? mass_dm[i] / volume : 0.0f;
-        
-        // Записываем центр бина (среднее геометрическое между r_in и r_out)
-        bin_r[i] = std::sqrt(r_in * r_out); 
+
+        bin_r[i] = std::sqrt(r_in * r_out);
     }
 }
 
@@ -235,27 +236,43 @@ void rotation_curve(
     int N = static_cast<int>(posX.size());
     if (N == 0) return;
 
-    int idx_b = 0;   // Счетчик для барионов
-    int idx_dm = 0;  // Счетчик для темной материи
-
+    // Максимальный радиус в плоскости диска
+    float max_rad_sq = 0.0f;
     for (int i = 0; i < N; ++i) {
-        // 1. Смещаем позицию к центру масс
         float x = posX[i] - posDX;
         float y = posY[i] - posDY;
         float z = posZ[i] - posDZ;
 
-        // 2. Поворачиваем позицию в плоскость XY
         float rx = rot[0][0]*x + rot[0][1]*y + rot[0][2]*z;
         float ry = rot[1][0]*x + rot[1][1]*y + rot[1][2]*z;
-        // float rz = rot[2][0]*x + rot[2][1]*y + rot[2][2]*z; // Для 2D радиуса не нужен
 
-        // 3. Считаем радиус в плоскости диска
+        float rad_sq = rx*rx + ry*ry;
+        if (rad_sq > max_rad_sq) max_rad_sq = rad_sq;
+    }
+
+    float max_rad = std::sqrt(max_rad_sq);
+    if (max_rad <= 1e-5f) return;
+
+    float r_min = max_rad * 1e-3f;
+    float log_step = std::log(max_rad / r_min) / NUM_BINS;
+
+    // Простое среднее (без массы) — сигнатура сохранена
+    std::vector<float> sum_vt_b(NUM_BINS, 0.0f);
+    std::vector<int>   cnt_b(NUM_BINS, 0);
+    std::vector<float> sum_vt_dm(NUM_BINS, 0.0f);
+    std::vector<int>   cnt_dm(NUM_BINS, 0);
+
+    for (int i = 0; i < N; ++i) {
+        float x = posX[i] - posDX;
+        float y = posY[i] - posDY;
+        float z = posZ[i] - posDZ;
+
+        float rx = rot[0][0]*x + rot[0][1]*y + rot[0][2]*z;
+        float ry = rot[1][0]*x + rot[1][1]*y + rot[1][2]*z;
+
         float rad = std::sqrt(rx*rx + ry*ry);
-        
-        // Пропускаем частицы ровно в центре (там скорость не определена)
         if (rad < 1e-5f) continue;
 
-        // 4. Смещаем и поворачиваем скорость
         float vx = velX[i] - velDX;
         float vy = velY[i] - velDY;
         float vz = velZ[i] - velDZ;
@@ -263,19 +280,33 @@ void rotation_curve(
         float rvx = rot[0][0]*vx + rot[0][1]*vy + rot[0][2]*vz;
         float rvy = rot[1][0]*vx + rot[1][1]*vy + rot[1][2]*vz;
 
-        // 5. Тангенциальная скорость (проекция на перпендикуляр к радиус-вектору)
         float vt = (rx * rvy - ry * rvx) / rad;
 
-        // 6. Раскладываем по массивам
+        if (rad < r_min) rad = r_min;
+        float idx_f = std::log(rad / r_min) / log_step;
+        int idx = static_cast<int>(idx_f);
+        if (idx < 0) idx = 0;
+        if (idx >= NUM_BINS) idx = NUM_BINS - 1;
+
         if (is_dark[i]) {
-            r_dm[idx_dm] = rad;
-            dm_tang_vel[idx_dm] = vt;
-            idx_dm++;
+            sum_vt_dm[idx] += vt;
+            cnt_dm[idx]++;
         } else {
-            r_b[idx_b] = rad;
-            b_tang_vel[idx_b] = vt;
-            idx_b++;
+            sum_vt_b[idx] += vt;
+            cnt_b[idx]++;
         }
+    }
+
+    for (int i = 0; i < NUM_BINS; ++i) {
+        float r_in  = r_min * std::exp(i * log_step);
+        float r_out = r_min * std::exp((i + 1) * log_step);
+        float r_mid = std::sqrt(r_in * r_out);
+
+        r_b[i]        = r_mid;
+        b_tang_vel[i] = (cnt_b[i] > 0) ? sum_vt_b[i] / cnt_b[i] : 0.0f;
+
+        r_dm[i]        = r_mid;
+        dm_tang_vel[i] = (cnt_dm[i] > 0) ? sum_vt_dm[i] / cnt_dm[i] : 0.0f;
     }
 }
 

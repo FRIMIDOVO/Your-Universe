@@ -55,16 +55,15 @@ class GraphicPage(QObject):
         layout2.addWidget(self.plot_curve)
 
         # Точечные графики (Scatter)
-        self.scatter_b = pg.ScatterPlotItem(size=2, pen=None, brush=pg.mkBrush(255, 255, 255, 100))
-        self.scatter_dm = pg.ScatterPlotItem(size=2, pen=None, brush=pg.mkBrush(0, 255, 255, 100))
-        self.plot_curve.addItem(self.scatter_b)
-        self.plot_curve.addItem(self.scatter_dm)
+        # Линии для кривой вращения (усреднённые по бинам)
+        self.line_v_b  = self.plot_curve.plot(pen=pg.mkPen('w', width=2), name="Baryons")
+        self.line_v_dm = self.plot_curve.plot(pen=pg.mkPen('c', width=2), name="Dark Matter")
 
         # Массивы для скоростей
-        self.r_b = np.zeros(1, dtype=np.float32)
-        self.v_b = np.zeros(1, dtype=np.float32)
-        self.r_dm = np.zeros(1, dtype=np.float32)
-        self.v_dm = np.zeros(1, dtype=np.float32)
+        self.r_b = np.zeros(NUM_BINS, dtype=np.float32)
+        self.v_b = np.zeros(NUM_BINS, dtype=np.float32)
+        self.r_dm = np.zeros(NUM_BINS, dtype=np.float32)
+        self.v_dm = np.zeros(NUM_BINS, dtype=np.float32)
 
         # Привязываем сигналы
         self.density_data_ready.connect(self.draw_density)
@@ -79,8 +78,8 @@ class GraphicPage(QObject):
         self.last_time_curve = time.time()
         self.rest_time = 0.5
 
-        self.density_idx = 3
-        self.curve_idx = 4
+        self.density_idx = 1
+        self.curve_idx = 2
 
 
     def update_density(self, u: Universe):
@@ -99,16 +98,6 @@ class GraphicPage(QObject):
     def update_curve(self, u: Universe):
         if self.parent.tabWidget.currentIndex() != self.curve_idx: return
         if time.time() - self.last_time_curve > self.rest_time:
-            n_b, n_dm = u.get_particle_count()
-
-            if self.r_b.size != n_b or self.v_b.size != n_b:
-                self.r_b = np.zeros(n_b, dtype=np.float32)
-                self.v_b = np.zeros(n_b, dtype=np.float32)
-
-            if self.r_dm.size != n_dm or self.v_dm.size != n_dm:
-                self.r_dm = np.zeros(n_dm, dtype=np.float32)
-                self.v_dm = np.zeros(n_dm, dtype=np.float32)
-
             u.rotation_curve(self.r_b, self.v_b, self.r_dm, self.v_dm)
 
             self.curve_data_ready.emit(
@@ -129,8 +118,8 @@ class GraphicPage(QObject):
         self.draw_curve_dm = flag
 
     def draw_curve(self, r_b, v_b, r_dm, v_dm):
-        self.scatter_b.setData(r_b, v_b)
+        self.line_v_b.setData(r_b, v_b)
         if self.draw_curve_dm:
-            self.scatter_dm.setData(r_dm, v_dm)
+            self.line_v_dm.setData(r_dm, v_dm)
         else:
-            self.scatter_dm.clear()
+            self.line_v_dm.setData([], [])
