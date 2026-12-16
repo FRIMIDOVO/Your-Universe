@@ -30,24 +30,25 @@ def scenario_test(universe,
     radius_dm=5.0,
     seed=None,
 ):
-    """Тестовый сценарий: ровно n частиц каждого типа в шаре,
-    с контролем суммарной массы каждого типа."""
+    """Сценарий для теста"""
 
     if seed is not None:
         random.seed(seed)
 
     # ---------- БАРИОНЫ ----------
-    m_b = mass_baryons_total / n_baryons
-    for x, y, z in random_points_in_sphere(n_baryons, radius_baryons):
-        vx = -w_baryons * y
-        vy =  w_baryons * x
-        vz = 0.0
-        universe.add_particle(x, y, z, vx, vy, vz, m_b, False)
+    if n_baryons:
+        m_b = mass_baryons_total / n_baryons
+        for x, y, z in random_points_in_sphere(n_baryons, radius_baryons):
+            vx = -w_baryons * y
+            vy =  w_baryons * x
+            vz = 0.0
+            universe.add_particle(x, y, z, vx, vy, vz, m_b, False)
 
     # ---------- ТЁМНАЯ МАТЕРИЯ ----------
-    m_dm = mass_dm_total / n_dm
-    for x, y, z in random_points_in_sphere(n_dm, radius_dm):
-        vx = -w_dm * y
-        vy =  w_dm * x
-        vz = 0.0
-        universe.add_particle(x, y, z, vx, vy, vz, m_dm, True)
+    if n_dm:
+        m_dm = mass_dm_total / n_dm
+        for x, y, z in random_points_in_sphere(n_dm, radius_dm):
+            vx = -w_dm * y
+            vy =  w_dm * x
+            vz = 0.0
+            universe.add_particle(x, y, z, vx, vy, vz, m_dm, True)

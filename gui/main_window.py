@@ -115,15 +115,15 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
     def set_alpha(self, u: Universe, val):
         """Искусственная вязкость"""
-        u.set_alpha(val / 100.0)
+        u.set_alpha(val)
 
     def set_beta(self, u: Universe, val):
         """Искусственная вязкость"""
-        u.set_beta(val / 100.0)
+        u.set_beta(val)
 
     def set_gamma(self, u: Universe, val):
         """Адиабата"""
-        u.set_gamma(val / 100.0)
+        u.set_gamma(val)
 
     def clear_all(self, u: Universe, _):
         """Удалить все частицы"""
