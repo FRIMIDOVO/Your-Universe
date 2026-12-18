@@ -4,7 +4,7 @@ import random
 from itertools import product
 
 
-# Вспомогательная функция
+# Вспомогательные функции
 def random_points_in_sphere(n, radius, offset=0.0):
     """n точек равномерно по объёму шара радиуса radius."""
     pts = []
@@ -21,6 +21,11 @@ def random_points_in_sphere(n, radius, offset=0.0):
     return pts
 
 
+def jitter(val, sigma):
+    """Добавляет нормальный разброс к числу."""
+    return val + random.gauss(0, sigma) if sigma else val
+
+
 def scenario_test(universe,
     n_baryons=20, n_dm=21,
     w_baryons=2,  w_dm=2,
@@ -28,9 +33,11 @@ def scenario_test(universe,
     mass_dm_total=5.0,
     radius_baryons=5.0,
     radius_dm=5.0,
+    temp_baryons=0.1,
+    temp_dm=0.1,
     seed=None,
 ):
-    """Сценарий для теста"""
+    """Равномерное распределение и твердотельное вращение"""
 
     if seed is not None:
         random.seed(seed)
@@ -39,16 +46,16 @@ def scenario_test(universe,
     if n_baryons:
         m_b = mass_baryons_total / n_baryons
         for x, y, z in random_points_in_sphere(n_baryons, radius_baryons):
-            vx = -w_baryons * y
-            vy =  w_baryons * x
-            vz = 0.0
+            vx = jitter(-w_baryons * y, temp_baryons)
+            vy =  jitter(w_baryons * x, temp_baryons)
+            vz = jitter(0.0, temp_baryons)
             universe.add_particle(x, y, z, vx, vy, vz, m_b, False)
 
     # ---------- ТЁМНАЯ МАТЕРИЯ ----------
     if n_dm:
         m_dm = mass_dm_total / n_dm
         for x, y, z in random_points_in_sphere(n_dm, radius_dm):
-            vx = -w_dm * y
-            vy =  w_dm * x
-            vz = 0.0
+            vx = jitter(-w_dm * y, temp_dm)
+            vy =  jitter(w_dm * x, temp_dm)
+            vz = jitter(0.0, temp_dm)
             universe.add_particle(x, y, z, vx, vy, vz, m_dm, True)

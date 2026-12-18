@@ -78,8 +78,8 @@ class GraphicPage(QObject):
         self.last_time_curve = time.time()
         self.rest_time = 0.5
 
-        self.density_idx = 1
-        self.curve_idx = 2
+        self.density_idx = 2
+        self.curve_idx = 3
 
 
     def update_density(self, u: Universe):

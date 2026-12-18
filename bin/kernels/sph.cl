@@ -142,7 +142,7 @@ __kernel void calculate_density_pressure_sph(
                     float3 dr = pos_i - pos_j;      // вектор разности координат
                     float dist_sq = dot(dr, dr);    // квадрат расстояния
                     
-                    if (dist_sq <= 0.0f || dist_sq >= search_radius_sq) continue;
+                    if (dist_sq < 0.0f || dist_sq >= search_radius_sq) continue;
 
                     float dist = MY_SQRT(dist_sq);
                     float q = dist * inv_h;

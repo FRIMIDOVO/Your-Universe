@@ -4,6 +4,7 @@ from gui.graphic_page import GraphicPage
 from gui.designs.design import Ui_MainWindow
 from bin.universe_py import Universe
 import queue
+import gui.scenarios as scenarios
 import math
 from scipy.spatial.transform import Rotation as R
 
@@ -42,7 +43,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
             (self.doubleSpinBox_gamma,         self.set_gamma),
             (self.horizontalSlider_delta_time, self.set_dt),
             (self.checkBox_calculating,        self.switch_calculate),
-            (self.checkBox_rendering,          self.switch_render),
+            (self.checkBox_rendering,          self.switch_render)
         ]
 
         # Автоматически подключаем все сигналы
@@ -50,9 +51,30 @@ class MainWindow(QMainWindow, Ui_MainWindow):
             signal = widget.toggled if hasattr(widget, "toggled") else widget.valueChanged
             signal.connect(lambda val, f=func: self.command_queue.put((f.__name__, val)))
 
+        bind_button = lambda butt, func: butt.clicked.connect(lambda: self.command_queue.put((func.__name__, None)))
+        bind_button(self.pushButton_spawn, self.spawn_pressed)
+        bind_button(self.pushButton_clear_all, self.clear_pressed)
+
         self.configs_idx = 0
 
         self.show()
+
+    def spawn_pressed(self, u, _):
+        args = (
+            self.spinBox_n_baryons.value(), self.spinBox_n_dm.value(),
+            self.doubleSpinBox_w_baryons.value(), self.doubleSpinBox_w_dm.value(),
+            self.doubleSpinBox_m_baryons.value(), self.doubleSpinBox_m_dm.value(),
+            self.doubleSpinBox_r_baryons.value(), self.doubleSpinBox_r_dm.value(),
+            self.doubleSpinBox_t_baryons.value(), self.doubleSpinBox_t_dm.value(),
+            self.spinBox_spawn_seed.value() if self.spinBox_spawn_seed.value() != 0 else None
+        )
+        self.command_queue.put(("spawn", args))
+
+    def spawn(self, u: Universe, args):
+        scenarios.scenario_test(u, *args)
+
+    def clear_pressed(self, u, _):
+        self.command_queue.put(("clear_all", None))
 
     def process_commands(self, u: Universe):
         """Обрабатываем всю очередь команд"""
@@ -90,7 +112,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
     def set_dt(self, u: Universe, val):
         """Дельта время"""
-        dt = log_scale(val, 1000, 0.0001, 0.1)
+        dt = log_scale(val, 1000, 0.01, 1.0)
         u.set_dt(dt)
 
     def set_h(self, u: Universe, val):
