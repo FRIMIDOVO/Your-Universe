@@ -112,7 +112,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
     def set_dt(self, u: Universe, val):
         """Дельта время"""
-        dt = log_scale(val, 1000, 0.01, 1.0)
+        dt = log_scale(val, 1000, 0.01, 1)
         u.set_dt(dt)
 
     def set_h(self, u: Universe, val):
